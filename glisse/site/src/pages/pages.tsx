@@ -1,5 +1,5 @@
 import { Slider } from "glisse";
-import { useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 
 import Captioned from "../examples/backdrop";
 import Corners from "../examples/corners";
@@ -34,7 +34,7 @@ const LENS = [
   { name: "depth", label: "Depth", min: 0.05, max: 1, step: 0.01, from: 0.55, places: 2 },
   { name: "bend", label: "Bend", min: -1, max: 3, step: 0.05, from: 1.7, places: 2 },
   { name: "dispersion", label: "Dispersion", min: 0, max: 3, step: 0.05, from: 1.4, places: 2 },
-  { name: "zoom", label: "Zoom", min: 1, max: 2, step: 0.01, from: 1, places: 2 },
+  { name: "zoom", label: "Zoom", min: 1, max: 2, step: 0.01, from: 1.29, places: 2 },
   { name: "blur", label: "Frost", min: 0, max: 12, step: 0.5, from: 0, places: 1 },
 ] as const;
 type LensSettings = Record<(typeof LENS)[number]["name"], number>;
@@ -85,32 +85,13 @@ function CornersDemo() {
   );
 }
 
-/** The tab bar under a slider for how fast its selection glides to a tapped tab: --lg-tab-speed, 1 as it comes. */
-function TabBarDemo() {
-  const [speed, setSpeed] = useState(1);
-  return (
-    <div style={{ "--lg-tab-speed": speed } as CSSProperties}>
-      <div className="lens-settings" role="group" aria-label="Tab bar">
-        <div>
-          <span>
-            Speed
-            <output>{speed.toFixed(2)}×</output>
-          </span>
-          <Slider aria-label="Speed" min={0.25} max={2} step={0.05} value={speed} onValueChange={setSpeed} />
-        </div>
-      </div>
-      <Example name="tab-bar" scene="ventura" without={["sonoma", "ipad", "sky"]} height={300} />
-    </div>
-  );
-}
-
 function Introduction() {
   return (
     <Page
       title="Introduction"
       lead="Glisse is Apple's Liquid Glass for the web: React components whose glass bends, frosts and lights what's behind it, in Chrome and Safari."
     >
-      <TabBarDemo />
+      <Example name="tab-bar" scene="ventura" without={["sonoma", "ipad", "sky"]} height={300} />
       <LensDemo />
     </Page>
   );

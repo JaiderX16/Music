@@ -92,7 +92,7 @@
   --lg-drop: transparent;
   --lg-selection: rgb(255 255 255 / 0.145);
   --lg-tab-selection: transparent;
-  --lg-tab-well: rgb(255 255 255 / 0.14);
+  --lg-tab-well: rgb(0 0 0 / 0.25);
   --lg-tab-vivid: #fff 18%;
   --lg-lens: rgb(255 255 255 / 0.055);
   --lg-lens-drop: transparent;
@@ -146,7 +146,7 @@
     --lg-drop: transparent;
     --lg-selection: rgb(255 255 255 / 0.145);
     --lg-tab-selection: transparent;
-    --lg-tab-well: rgb(255 255 255 / 0.14);
+    --lg-tab-well: rgb(0 0 0 / 0.25);
     --lg-tab-vivid: #fff 18%;
     --lg-lens: rgb(255 255 255 / 0.055);
     --lg-lens-drop: transparent;
@@ -342,11 +342,6 @@
   --lg-control-size: 40px;
   --lg-control-pad: 16px;
   --lg-control-font: 14px;
-}
-
-/* A field at `lg` is a touch target's height, 44px, where a button stays 40. */
-.lg-input[data-size="lg"] {
-  --lg-control-size: 44px;
 }
 
 .lg-button {
@@ -760,9 +755,10 @@
   transition: opacity 140ms ease;
 }
 
-/* A tab bar's selection: a light grey pill on a dark bar (white at 14%), as
-   messaging apps draw it, and darker than the bar on a light one (253 over
-   white holds a 234). On a light bar it is the grey over the label (--lg-tab-selection);
+/* A tab bar's selection is iOS's: darker than the bar in either theme (a dark
+   bar's 60 over a 30 page holds a 34 selection, a light one's 253 over white
+   a 234), which keeps the selected tab's colour legible over a bright
+   picture. On a light bar it is the grey over the label (--lg-tab-selection);
    on a dark one a well under it (--lg-tab-well), on the tint, so the label
    keeps its colour, and it gives way to the lens as that lifts. The colour is
    iOS's too: lighter than --lg-fill on a dark bar, darker on a light one
@@ -866,7 +862,7 @@
   opacity: 0;
 }
 
-/* Segmented control, sized as iOS 26.1's, measured from UIKit: a 44px
+/* Segmented control, sized as iOS 26.1's, measured from UIKit: a 32px
    capsule, segments of 13px labels, and under the selected one a thumb inset
    2px on every side. Held, the thumb fades and the lens lifts in its place,
    24px wider and 16px taller. Its track is the tab bar's glass. On a light
@@ -875,7 +871,7 @@
    alone, exactly as the tab bar's. */
 .lg-segmented {
   --lg-tab-width: 84px;
-  --lg-tab-height: var(--lg-control-size, 44px);
+  --lg-tab-height: var(--lg-control-size, 32px);
   --lg-tab-inset: 0px;
   --lg-thumb-inset: 2px;
   --lg-lens-grow-x: 24px;
@@ -1393,10 +1389,7 @@
   z-index: 10;
   box-sizing: border-box;
   width: 200px;
-  /* Its options' height and how far in they sit. Its corners are theirs plus that, so they stay concentric. */
-  --lg-menu-item-size: 44px;
-  --lg-menu-pad: 8px;
-  border-radius: calc(var(--lg-menu-item-size) / 2 + var(--lg-menu-pad));
+  border-radius: 20px;
   color: var(--lg-foreground);
   font-size: 14px;
   transform-origin: calc(100% - 20px) 20px;
@@ -1513,7 +1506,7 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: var(--lg-menu-pad);
+  padding: 6px;
 }
 
 .lg-menu-card::after {
@@ -1550,10 +1543,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: var(--lg-menu-item-size, 32px);
-  padding: 6px 16px;
+  min-height: 32px;
+  padding: 6px 12px;
   border: 0;
-  border-radius: calc(var(--lg-menu-item-size, 28px) / 2);
+  border-radius: 14px;
   color: inherit;
   background: transparent;
   font: inherit;
@@ -1575,10 +1568,6 @@
 .lg-menu-icon > svg {
   width: 18px;
   height: 18px;
-}
-
-.lg-menu-card .lg-menu-plate {
-  border-radius: calc(var(--lg-menu-item-size) / 2);
 }
 
 .lg-menu-item:focus-visible {
@@ -1608,7 +1597,7 @@
 
 .lg-menu-separator {
   flex: none;
-  margin: 7px 16px;
+  margin: 7px 11px;
   border-top: 0.5px solid var(--lg-separator);
 }
 
@@ -2044,7 +2033,7 @@
   order: -1;
   box-sizing: border-box;
   min-height: 52px;
-  padding: 6px 15px 0;
+  padding: 6px 10px 0;
   column-gap: 10px;
 }
 
@@ -2184,11 +2173,8 @@ button.lg-sheet-handle:focus-visible {
   box-sizing: border-box;
   width: min(100% - 32px, var(--lg-dialog-width, 300px));
   max-height: calc(100% - 32px);
-  /* Its buttons' height, 48px unless `--lg-dialog-button-size` is set on it (as a Dialog's or Modal's `style`).
-     Its corners are theirs plus its padding, so they stay concentric. */
-  --lg-dialog-action-size: var(--lg-dialog-button-size, 48px);
-  padding: 16px;
-  border-radius: var(--lg-dialog-radius, calc(var(--lg-dialog-action-size) / 2 + 16px));
+  padding: 20px 16px 16px;
+  border-radius: var(--lg-dialog-radius, 26px);
   overflow: auto;
   box-shadow:
     inset 0 0 0 0.5px var(--lg-edge),
@@ -2244,11 +2230,6 @@ button.lg-sheet-handle:focus-visible {
   justify-content: center;
 }
 
-/* A button given its own `size` keeps it. */
-.lg-dialog-actions > .lg-button:not([data-size]) {
-  --lg-control-size: var(--lg-dialog-action-size);
-}
-
 /* Its buttons are of its glass (see Glass on glass), but an alert's glass is
    clear, and that faint layer is lost over whatever shows through it: they
    look like holes in the card. They take a fuller one, as the buttons of a
@@ -2276,20 +2257,10 @@ button.lg-sheet-handle:focus-visible {
   padding: 0;
   --lg-glass: var(--lg-surface);
   --lg-blur: 30px;
-  /* Concentric with its buttons, which sit 16px in from its edges. */
-  border-radius: var(--lg-modal-radius, calc(var(--lg-dialog-action-size) / 2 + 16px));
+  border-radius: var(--lg-modal-radius, 16px);
   overflow: hidden;
   font-size: 15px;
   line-height: 1.4;
-}
-
-/* Its bar's and footer's buttons are 48px, unless it or they have a `size`. */
-.lg-modal[data-size] > .lg-modal-card.lg-dialog-card.lg-glass {
-  --lg-dialog-action-size: var(--lg-control-size);
-}
-
-:is(.lg-modal-bar, .lg-modal-footer) > .lg-button:not([data-size]) {
-  --lg-control-size: var(--lg-dialog-action-size);
 }
 
 .lg-modal-scroll {
@@ -2299,7 +2270,7 @@ button.lg-sheet-handle:focus-visible {
 .lg-modal-body {
   flex: 1;
   min-height: 0;
-  padding: 16px;
+  padding: 20px;
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -2310,20 +2281,9 @@ button.lg-sheet-handle:focus-visible {
   position: absolute;
   inset: 0 0 auto;
   z-index: 1;
-  /* Its buttons 16px in from the card's edges; its name in the type of what's under it, bold. */
-  min-height: calc(var(--lg-dialog-action-size) + 16px);
-  padding: 16px 16px 0;
-  /* Space only beside its buttons, so its name lines up with what it holds. */
-  column-gap: 0;
-}
-
-.lg-modal-bar > :is(.lg-sheet-close, .lg-sheet-action) {
-  margin-inline-start: 10px;
-}
-
-.lg-modal-bar > .lg-sheet-close[data-side="near"],
-.lg-modal-bar:has(> .lg-sheet-action) > .lg-sheet-close {
-  margin-inline: 0 10px;
+  /* A Mac's sheet: a bar 48 deep, its name in the type of what's under it, bold. */
+  min-height: 48px;
+  padding: 0 10px;
 }
 
 /* Its name is at the bar's near end, in line with what it holds, as on a
@@ -2341,12 +2301,12 @@ button.lg-sheet-handle:focus-visible {
 }
 
 .lg-modal-card:has(> .lg-modal-bar) .lg-modal-scroll {
-  --lg-edge-top-size: calc(var(--lg-dialog-action-size) + 16px);
+  --lg-edge-top-size: 48px;
 }
 
 .lg-modal-card:has(> .lg-modal-bar) .lg-modal-body {
-  padding-top: calc(var(--lg-dialog-action-size) + 32px);
-  scroll-padding-top: calc(var(--lg-dialog-action-size) + 32px);
+  padding-top: 68px;
+  scroll-padding-top: 68px;
 }
 
 .lg-modal-footer {
@@ -2355,7 +2315,7 @@ button.lg-sheet-handle:focus-visible {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  padding: 0 16px 16px;
+  padding: 0 20px 20px;
 }
 
 /* What scrolls under what lies over its top softens there (see
@@ -2747,17 +2707,17 @@ button.lg-sheet-handle:focus-visible {
   --lg-sidebar-span: var(--lg-sidebar-width, 240px);
   --lg-sidebar-slide: calc(var(--lg-sidebar-span) + var(--lg-sidebar-inset, 0px) + 1px);
   --lg-sidebar-trigger-at: max(
-    var(--lg-sidebar-trigger-offset, var(--lg-sidebar-inset, 0px)),
-    calc(var(--lg-sidebar-inset, 0px) + var(--lg-sidebar-span) - 56px - var(--lg-sidebar-gone) * var(--lg-sidebar-slide))
+    var(--lg-sidebar-trigger-offset, calc(var(--lg-sidebar-inset, 0px) + 8px)),
+    calc(var(--lg-sidebar-inset, 0px) + var(--lg-sidebar-span) - 44px - var(--lg-sidebar-gone) * var(--lg-sidebar-slide))
   );
   position: absolute;
   z-index: 1;
-  inset-block: calc(var(--lg-sidebar-inset, 0px) + 20px);
+  inset-block: calc(var(--lg-sidebar-inset, 0px) + 8px);
   inset-inline-start: var(--lg-sidebar-trigger-at);
   display: flex;
   align-items: flex-start;
   pointer-events: none;
-  transition: --lg-sidebar-gone var(--lg-sidebar-ease), inset-block var(--lg-sidebar-ease);
+  transition: --lg-sidebar-gone var(--lg-sidebar-ease);
 }
 
 .lg-sidebar[data-side="end"] > .lg-sidebar-bar {
@@ -2771,7 +2731,6 @@ button.lg-sheet-handle:focus-visible {
 
 .lg-sidebar[data-state="collapsed"]:is([data-collapsible="offcanvas"], [data-mobile]) > .lg-sidebar-bar {
   --lg-sidebar-gone: 1;
-  inset-block: var(--lg-sidebar-inset, 0px);
 }
 
 /* Down to its icons the panel keeps it, in the middle of the rail. */
@@ -2788,15 +2747,11 @@ button.lg-sheet-handle:focus-visible {
 }
 
 /* Down a page that scrolls under the panel, it stays in the panel's corner. */
-/* A circle concentric with the panel corner: 38px radius - 18px = 20px in. */
 .lg-sidebar-bar > .lg-sidebar-trigger {
   position: sticky;
-  top: calc(var(--lg-sidebar-inset, 0px) + 20px);
+  top: calc(var(--lg-sidebar-inset, 0px) + 8px);
   width: 36px;
   height: 36px;
-  padding: 0;
-  border-radius: 50%;
-  corner-shape: round;
   pointer-events: auto;
 }
 
@@ -2822,11 +2777,8 @@ button.lg-sheet-handle:focus-visible {
 .lg-sidebar-trigger-slot {
   flex: none;
   align-self: flex-end;
-  width: 36px;
-  height: 36px;
-  /* Where the trigger sits: 20px in from the panel corner, past the 16px padding. */
-  margin-block-start: 4px;
-  margin-inline-end: -4px;
+  width: 34px;
+  height: 34px;
 }
 
 /* What the content's leading edge keeps clear for it once the panel's gone:
@@ -2938,7 +2890,7 @@ button.lg-sheet-handle:focus-visible {
   box-sizing: border-box;
   width: var(--lg-sidebar-width, 240px);
   max-height: calc(100svh - 2 * var(--lg-sidebar-inset, 0px));
-  border-radius: var(--lg-sidebar-radius, 38px); /* concentric: a 44px row (r 22) + 16px padding */
+  border-radius: var(--lg-sidebar-radius, 16px);
   color: var(--lg-foreground);
   font-size: 13px;
   line-height: 1.25;
@@ -3036,7 +2988,7 @@ button.lg-sheet-handle:focus-visible {
   flex: none;
   flex-direction: column;
   gap: 8px;
-  padding: 16px;
+  padding: 10px;
 }
 
 .lg-sidebar-content {
@@ -3045,7 +2997,7 @@ button.lg-sheet-handle:focus-visible {
   flex-direction: column;
   gap: 14px;
   min-height: 0;
-  padding: 16px;
+  padding: 10px;
   overflow: hidden auto;
   overscroll-behavior: contain;
   /* Where scrollbars always show, a thumb on the glass: no track of the page's colour down the panel. */
@@ -3343,15 +3295,14 @@ button.lg-sheet-handle:focus-visible {
 .lg-sidebar-menu-sub-button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   box-sizing: border-box;
   width: 100%;
-  min-height: 44px;
+  min-height: 30px;
   margin: 0;
-  padding: 6px 14px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: 22px;
-  font-size: 15px;
+  border-radius: 8px;
   overflow: hidden;
   background: none;
   color: inherit;
@@ -3391,8 +3342,8 @@ button.lg-sheet-handle:focus-visible {
 
 .lg-sidebar-menu-button > svg,
 .lg-sidebar-menu-sub-button > svg {
-  width: 20px;
-  height: 20px;
+  width: 18px;
+  height: 18px;
   color: var(--lg-sidebar-icon, var(--lg-fill));
 }
 
@@ -4146,11 +4097,4 @@ button.lg-sheet-handle:focus-visible {
 /* A segmented control's track is that layer too, grey enough there for its thumb. */
 .lg-segmented > .lg-tab-bar-glass[data-within] {
   background-image: var(--lg-rim, none);
-}
-
-/* Out of the panel it's a window button: 48px, at the window's inset. */
-.lg-sidebar[data-state="collapsed"]:is([data-collapsible="offcanvas"], [data-mobile]) > .lg-sidebar-bar > .lg-sidebar-trigger {
-  top: var(--lg-sidebar-inset, 0px);
-  width: 48px;
-  height: 48px;
 }

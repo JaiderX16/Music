@@ -10,6 +10,8 @@ import { FullPlayer } from './components/FullPlayer';
 import { MobileLanding } from './components/MobileLanding';
 import { MobileNavigation } from './components/MobileNavigation';
 import type { MobileSection } from './components/MobileNavigation';
+import { SidebarInset, SidebarProvider } from 'glisse';
+import type { CSSProperties } from 'react';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -92,29 +94,58 @@ export default function App() {
       onDragOver={handleDragOver}
       onDrop={handleDrop}
     >
-      <Sidebar
-        filter={filter}
-        onFilterChange={setFilter}
-        counts={counts}
-        onAddRequest={openFilePicker}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        isOffline={isOffline}
-        onToggleOffline={toggleOffline}
-        libraryReady={libraryReady}
-      />
+      <SidebarProvider
+        style={{ '--lg-sidebar-width': '320px', '--lg-sidebar-inset': '16px' } as CSSProperties}
+        breakpoint={768}
+        shortcut={false}
+      >
+        <Sidebar
+          filter={filter}
+          onFilterChange={setFilter}
+          counts={counts}
+          onAddRequest={openFilePicker}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          isOffline={isOffline}
+          onToggleOffline={toggleOffline}
+          libraryReady={libraryReady}
+        />
 
-      <main className="pb-[200px] md:pb-40 md:pl-[352px]">
-        <div className="md:hidden">
-          {mobileSection === 'home' || mobileSection === 'radio' ? (
-            <MobileLanding
-              mode={mobileSection}
-              tracks={tracks}
-              libraryReady={libraryReady}
-              onPlayTrack={playTrack}
-              onAddRequest={openFilePicker}
-            />
-          ) : (
+        <SidebarInset className="min-h-screen min-w-0 flex-1 pb-[200px] md:pb-40 md:pl-4">
+          <div className="md:hidden">
+            {mobileSection === 'home' || mobileSection === 'radio' ? (
+              <MobileLanding
+                mode={mobileSection}
+                tracks={tracks}
+                libraryReady={libraryReady}
+                onPlayTrack={playTrack}
+                onAddRequest={openFilePicker}
+              />
+            ) : (
+              <TrackList
+                tracks={tracks}
+                filter={filter}
+                counts={counts}
+                onFilterChange={setFilter}
+                query={query}
+                currentIndex={currentIndex}
+                isPlaying={isPlaying}
+                onPlayTrack={playTrack}
+                onRemoveTrack={removeTrack}
+                onAddRequest={openFilePicker}
+                onQueryChange={setQuery}
+                libraryReady={libraryReady}
+                storageError={storageError}
+                mobileLayout
+                showSearch={mobileSection === 'search'}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                isOffline={isOffline}
+                onToggleOffline={toggleOffline}
+              />
+            )}
+          </div>
+          <div className="hidden md:block">
             <TrackList
               tracks={tracks}
               filter={filter}
@@ -129,33 +160,9 @@ export default function App() {
               onQueryChange={setQuery}
               libraryReady={libraryReady}
               storageError={storageError}
-              mobileLayout
-              showSearch={mobileSection === 'search'}
-              theme={theme}
-              onToggleTheme={toggleTheme}
-              isOffline={isOffline}
-              onToggleOffline={toggleOffline}
             />
-          )}
-        </div>
-        <div className="hidden md:block">
-          <TrackList
-            tracks={tracks}
-            filter={filter}
-            counts={counts}
-            onFilterChange={setFilter}
-            query={query}
-            currentIndex={currentIndex}
-            isPlaying={isPlaying}
-            onPlayTrack={playTrack}
-            onRemoveTrack={removeTrack}
-            onAddRequest={openFilePicker}
-            onQueryChange={setQuery}
-            libraryReady={libraryReady}
-            storageError={storageError}
-          />
-        </div>
-      </main>
+          </div>
+        </SidebarInset>
 
       <MiniPlayer
         track={currentTrack}
@@ -214,6 +221,7 @@ export default function App() {
           e.target.value = '';
         }}
       />
+      </SidebarProvider>
     </div>
   );
 }
