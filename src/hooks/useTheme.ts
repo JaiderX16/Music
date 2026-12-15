@@ -1,25 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * Memoria Spot UI — light/dark theme hook (React).
+ * Light/dark theme state shared by the app and Glisse surfaces.
  *
  * Backed by the `dark` class on <html>. The initial value is whatever
- * assets/theme-prepaint.html applied before first paint; an explicit choice is
- * persisted under "memoria-theme", and until then the OS preference keeps
- * being followed. Wire the toggle to a .pill-btn (Sun in dark, Moon in light).
+ * index.html applies before first paint; explicit choices use "music-theme",
+ * and until then the OS preference keeps being followed. Glisse reads the
+ * matching `data-theme` value on <html>.
  */
 export type Theme = 'light' | 'dark';
 
-const STORAGE_KEY = 'memoria-theme';
+const STORAGE_KEY = 'music-theme';
+const LEGACY_STORAGE_KEY = 'memoria-theme';
 const THEME_COLOR: Record<Theme, string> = { light: '#c8c8cd', dark: '#0a0a0c' };
 
 function readTheme(): Theme {
   return document.documentElement.classList.contains('dark') ? 'dark' : 'light';
 }
 
+function readStoredTheme(): Theme | null {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved === 'light' || saved === 'dark') return saved;
+  const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
+  return legacy === 'light' || legacy === 'dark' ? legacy : null;
+}
+
 function applyTheme(theme: Theme) {
   const root = document.documentElement;
   root.classList.toggle('dark', theme === 'dark');
+  root.dataset.theme = theme;
   root.style.colorScheme = theme;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEME_COLOR[theme]);
 }
@@ -28,17 +37,17 @@ export function useTheme() {
   const [theme, setThemeState] = useState<Theme>(readTheme);
 
   useEffect(() => {
-    let saved: string | null = null;
+    let saved: Theme | null = null;
     try {
-      saved = localStorage.getItem(STORAGE_KEY);
+      saved = readStoredTheme();
     } catch {
       // storage blocked: just follow the OS
     }
-    if (saved === 'light' || saved === 'dark') return;
+    if (saved) return;
     const mq = window.matchMedia('(prefers-color-scheme: light)');
     const onChange = (e: MediaQueryListEvent) => {
       try {
-        if (localStorage.getItem(STORAGE_KEY)) return; // the user chose explicitly since mount
+        if (readStoredTheme()) return;
       } catch {
         // storage blocked: keep following the OS
       }

@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
-import { useLiquidGlassCapture } from '@memoria-labs/liquid-glass';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useTheme } from './hooks/useTheme';
 import type { LibraryFilter } from './types';
@@ -8,6 +7,9 @@ import { Sidebar } from './components/Sidebar';
 import { TrackList } from './components/TrackList';
 import { MiniPlayer } from './components/MiniPlayer';
 import { FullPlayer } from './components/FullPlayer';
+import { MobileLanding } from './components/MobileLanding';
+import { MobileNavigation } from './components/MobileNavigation';
+import type { MobileSection } from './components/MobileNavigation';
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -22,6 +24,8 @@ export default function App() {
     currentTime,
     duration,
     isOffline,
+    libraryReady,
+    storageError,
     addFiles,
     playTrack,
     togglePlay,
@@ -37,19 +41,13 @@ export default function App() {
   } = useAudioPlayer();
 
   const [filter, setFilter] = useState<LibraryFilter>('songs');
+  const [mobileSection, setMobileSection] = useState<MobileSection>('library');
   const [query, setQuery] = useState('');
   const [fullOpen, setFullOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const pageRef = useRef<HTMLDivElement>(null);
-
-  const { domCanvas } = useLiquidGlassCapture(pageRef, {
-    deps: [theme, tracks.length, filter, query],
-    background: '--ui-field',
-  });
 
   const currentTrack = tracks[currentIndex] ?? null;
-  const isDark = theme === 'dark';
 
   const counts = useMemo(
     () => ({
@@ -62,12 +60,13 @@ export default function App() {
   );
 
   const openFilePicker = useCallback(() => {
+    if (!libraryReady) return;
     fileInputRef.current?.click();
-  }, []);
+  }, [libraryReady]);
 
   const handleFiles = useCallback(
     (files: File[]) => {
-      const audioFiles = files.filter((f) => f.type.includes('audio') || f.name.endsWith('.mp3'));
+      const audioFiles = files.filter((f) => f.type.includes('audio') || f.name.toLowerCase().endsWith('.mp3'));
       if (audioFiles.length > 0) addFiles(audioFiles);
     },
     [addFiles],
@@ -102,20 +101,60 @@ export default function App() {
         onToggleTheme={toggleTheme}
         isOffline={isOffline}
         onToggleOffline={toggleOffline}
+        libraryReady={libraryReady}
       />
 
-      <main ref={pageRef} className="md:pl-[352px] pb-40">
-        <TrackList
-          tracks={tracks}
-          filter={filter}
-          query={query}
-          currentIndex={currentIndex}
-          isPlaying={isPlaying}
-          onPlayTrack={playTrack}
-          onRemoveTrack={removeTrack}
-          onAddRequest={openFilePicker}
-          onQueryChange={setQuery}
-        />
+      <main className="pb-[200px] md:pb-40 md:pl-[352px]">
+        <div className="md:hidden">
+          {mobileSection === 'home' || mobileSection === 'radio' ? (
+            <MobileLanding
+              mode={mobileSection}
+              tracks={tracks}
+              libraryReady={libraryReady}
+              onPlayTrack={playTrack}
+              onAddRequest={openFilePicker}
+            />
+          ) : (
+            <TrackList
+              tracks={tracks}
+              filter={filter}
+              counts={counts}
+              onFilterChange={setFilter}
+              query={query}
+              currentIndex={currentIndex}
+              isPlaying={isPlaying}
+              onPlayTrack={playTrack}
+              onRemoveTrack={removeTrack}
+              onAddRequest={openFilePicker}
+              onQueryChange={setQuery}
+              libraryReady={libraryReady}
+              storageError={storageError}
+              mobileLayout
+              showSearch={mobileSection === 'search'}
+              theme={theme}
+              onToggleTheme={toggleTheme}
+              isOffline={isOffline}
+              onToggleOffline={toggleOffline}
+            />
+          )}
+        </div>
+        <div className="hidden md:block">
+          <TrackList
+            tracks={tracks}
+            filter={filter}
+            counts={counts}
+            onFilterChange={setFilter}
+            query={query}
+            currentIndex={currentIndex}
+            isPlaying={isPlaying}
+            onPlayTrack={playTrack}
+            onRemoveTrack={removeTrack}
+            onAddRequest={openFilePicker}
+            onQueryChange={setQuery}
+            libraryReady={libraryReady}
+            storageError={storageError}
+          />
+        </div>
       </main>
 
       <MiniPlayer
@@ -127,7 +166,6 @@ export default function App() {
         muted={muted}
         shuffle={isShuffle}
         repeatMode={repeatMode}
-        fullOpen={fullOpen}
         onTogglePlay={togglePlay}
         onNext={next}
         onPrev={prev}
@@ -137,9 +175,11 @@ export default function App() {
         onToggleMute={toggleMute}
         onVolumeChange={setVolume}
         onSeek={seek}
-        domCanvas={domCanvas}
-        pageRef={pageRef}
-        isDark={isDark}
+      />
+
+      <MobileNavigation
+        active={mobileSection}
+        onChange={setMobileSection}
       />
 
       <FullPlayer
@@ -149,7 +189,6 @@ export default function App() {
         isPlaying={isPlaying}
         currentTime={currentTime}
         duration={duration}
-        volume={volume}
         muted={muted}
         shuffle={isShuffle}
         repeatMode={repeatMode}
@@ -160,10 +199,6 @@ export default function App() {
         onCycleRepeat={cycleRepeat}
         onSeek={seek}
         onToggleMute={toggleMute}
-        onVolumeChange={setVolume}
-        domCanvas={domCanvas}
-        pageRef={pageRef}
-        isDark={isDark}
       />
 
       <input
@@ -172,6 +207,7 @@ export default function App() {
         accept="audio/mp3,audio/*"
         multiple
         hidden
+        disabled={!libraryReady}
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
           handleFiles(files);

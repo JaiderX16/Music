@@ -1,12 +1,11 @@
-import type { RefObject } from 'react';
-import { ChevronUp, Music, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
-import { LiquidGlassSurface } from '@memoria-labs/liquid-glass';
+import { Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Button, Glass } from 'glisse';
 import { GlassPlayButton } from './GlassPlayButton';
+import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
 import { formatTime } from '../hooks/useAudioPlayer';
 import type { Track } from '../types';
 
-const INSET = 'bg-black/[0.04] dark:bg-black/[0.20]';
 const HAIR = 'border-black/[0.06] dark:border-white/[0.14]';
 const T1 = 'text-neutral-900 dark:text-white';
 const T3 = 'text-[#46464b] dark:text-white/85';
@@ -20,7 +19,6 @@ interface MiniPlayerProps {
   muted: boolean;
   shuffle: boolean;
   repeatMode: number;
-  fullOpen: boolean;
   onTogglePlay: () => void;
   onNext: () => void;
   onPrev: () => void;
@@ -30,9 +28,6 @@ interface MiniPlayerProps {
   onToggleMute: () => void;
   onVolumeChange: (v: number) => void;
   onSeek: (percent: number) => void;
-  domCanvas: HTMLCanvasElement | null;
-  pageRef: RefObject<HTMLElement | null>;
-  isDark: boolean;
 }
 
 export function MiniPlayer({
@@ -44,7 +39,6 @@ export function MiniPlayer({
   muted,
   shuffle,
   repeatMode,
-  fullOpen,
   onTogglePlay,
   onNext,
   onPrev,
@@ -54,24 +48,27 @@ export function MiniPlayer({
   onToggleMute,
   onVolumeChange,
   onSeek,
-  domCanvas,
-  pageRef,
-  isDark,
 }: MiniPlayerProps) {
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
-    <div className="ignore-capture fixed z-30 bottom-4 left-4 right-4 md:left-[352px] md:right-4 mx-auto max-w-4xl rounded-[28px] overflow-hidden isolate glass">
-      <LiquidGlassSurface domCanvas={domCanvas} pageRef={pageRef} radius={28} />
+    <Glass
+      variant="regular"
+      className="ignore-capture fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-4 right-4 z-30 mx-auto max-w-4xl overflow-hidden rounded-[28px] md:bottom-4 md:left-[352px] md:right-4"
+      style={{ position: 'fixed', borderRadius: 28 }}
+    >
       <div className="relative p-3 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onOpenFull}
+          aria-label={track ? `Abrir reproductor para ${track.title}, ${track.artist}` : 'Abrir reproductor'}
           className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 pr-4 group"
         >
-          <div className={`w-12 h-12 rounded-[16px] ${INSET} border ${HAIR} flex items-center justify-center shrink-0`}>
-            <Music className="w-5 h-5 text-[#46464b] dark:text-white/85" />
-          </div>
+          <AlbumArtwork
+            title={track?.title ?? 'Música'}
+            artist={track?.artist ?? 'Biblioteca'}
+            className={`w-12 h-12 rounded-[16px] border ${HAIR} shrink-0 shadow-inner`}
+          />
           <div className="min-w-0">
             <p className={`text-sm font-medium truncate ${T1}`}>{track ? track.title : 'Ninguna canción'}</p>
             <p className={`text-xs truncate ${T3}`}>{track ? track.artist : 'Selecciona o agrega música'}</p>
@@ -80,42 +77,20 @@ export function MiniPlayer({
 
         <div className="hidden sm:flex flex-col items-center gap-1 w-1/3 max-w-xs">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="pill-btn"
-              aria-label="Shuffle"
-              aria-pressed={shuffle}
-              onClick={onToggleShuffle}
-            >
-              <Shuffle size={16} />
-            </button>
-            <button type="button" className="pill-btn" aria-label="Anterior" onClick={onPrev}>
-              <SkipBack size={16} />
-            </button>
+            <Button icon={<Shuffle size={16} />} aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle} disabled={!track} tint={shuffle ? '#ff375f' : undefined} variant="glass" size="lg" />
+            <Button icon={<SkipBack size={16} />} aria-label="Anterior" onClick={onPrev} disabled={!track} variant="glass" size="lg" />
             <GlassPlayButton
               size={44}
               isPlaying={isPlaying}
               onClick={onTogglePlay}
-              domCanvas={domCanvas}
-              pageRef={pageRef}
-              isDark={isDark}
+              disabled={!track}
             />
-            <button type="button" className="pill-btn" aria-label="Siguiente" onClick={onNext}>
-              <SkipForward size={16} />
-            </button>
-            <button
-              type="button"
-              className="pill-btn"
-              aria-label="Repetir"
-              aria-pressed={repeatMode > 0}
-              onClick={onCycleRepeat}
-            >
-              {repeatMode === 2 ? <Repeat1 size={16} /> : <Repeat size={16} />}
-            </button>
+            <Button icon={<SkipForward size={16} />} aria-label="Siguiente" onClick={onNext} disabled={!track} variant="glass" size="lg" />
+            <Button icon={repeatMode === 2 ? <Repeat1 size={16} /> : <Repeat size={16} />} aria-label="Repetir" aria-pressed={repeatMode > 0} onClick={onCycleRepeat} disabled={!track} tint={repeatMode > 0 ? '#ff375f' : undefined} variant="glass" size="lg" />
           </div>
           <div className="flex items-center gap-2 w-full">
             <span className={`font-mono text-[10px] tabular-nums ${T3}`}>{formatTime(currentTime)}</span>
-            <Slider value={progress} max={100} step={0.1} onChange={onSeek} ariaLabel="Progreso" className="w-full" />
+            <Slider value={progress} max={100} step={0.1} onChange={onSeek} ariaLabel="Progreso" className="w-full" disabled={duration <= 0} />
             <span className={`font-mono text-[10px] tabular-nums ${T3}`}>{formatTime(duration)}</span>
           </div>
         </div>
@@ -126,24 +101,12 @@ export function MiniPlayer({
               size={44}
               isPlaying={isPlaying}
               onClick={onTogglePlay}
-              domCanvas={domCanvas}
-              pageRef={pageRef}
-              isDark={isDark}
+              disabled={!track}
             />
-            <button type="button" className="pill-btn" aria-label="Abrir reproductor" onClick={onOpenFull}>
-              <ChevronUp size={16} />
-            </button>
+            <Button icon={<SkipForward size={20} />} aria-label="Siguiente canción" onClick={onNext} disabled={!track} variant="glass" size="lg" />
           </div>
           <div className="hidden md:flex items-center gap-2">
-            <button
-              type="button"
-              className="pill-btn"
-              aria-label="Silenciar"
-              aria-pressed={muted}
-              onClick={onToggleMute}
-            >
-              {muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-            </button>
+            <Button icon={muted ? <VolumeX size={16} /> : <Volume2 size={16} />} aria-label={muted ? 'Activar sonido' : 'Silenciar'} aria-pressed={muted} onClick={onToggleMute} variant="glass" size="lg" />
             <Slider
               value={muted ? 0 : volume}
               max={1}
@@ -155,6 +118,6 @@ export function MiniPlayer({
           </div>
         </div>
       </div>
-    </div>
+    </Glass>
   );
 }

@@ -1,14 +1,12 @@
-import { useEffect, useState } from 'react';
-import type { RefObject } from 'react';
-import { ChevronDown, Ellipsis, Music, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
-import { LiquidGlassSurface } from '@memoria-labs/liquid-glass';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { Button, Glass } from 'glisse';
 import { GlassPlayButton } from './GlassPlayButton';
+import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
 import { formatTime } from '../hooks/useAudioPlayer';
 import type { Track } from '../types';
 
-const INSET = 'bg-black/[0.04] dark:bg-black/[0.20]';
-const HAIR = 'border-black/[0.06] dark:border-white/[0.14]';
 const T1 = 'text-neutral-900 dark:text-white';
 const T3 = 'text-[#46464b] dark:text-white/85';
 
@@ -19,7 +17,6 @@ interface FullPlayerProps {
   isPlaying: boolean;
   currentTime: number;
   duration: number;
-  volume: number;
   muted: boolean;
   shuffle: boolean;
   repeatMode: number;
@@ -30,10 +27,6 @@ interface FullPlayerProps {
   onCycleRepeat: () => void;
   onSeek: (percent: number) => void;
   onToggleMute: () => void;
-  onVolumeChange: (v: number) => void;
-  domCanvas: HTMLCanvasElement | null;
-  pageRef: RefObject<HTMLElement | null>;
-  isDark: boolean;
 }
 
 export function FullPlayer({
@@ -43,7 +36,6 @@ export function FullPlayer({
   isPlaying,
   currentTime,
   duration,
-  volume,
   muted,
   shuffle,
   repeatMode,
@@ -54,12 +46,9 @@ export function FullPlayer({
   onCycleRepeat,
   onSeek,
   onToggleMute,
-  onVolumeChange,
-  domCanvas,
-  pageRef,
-  isDark,
 }: FullPlayerProps) {
   const [visible, setVisible] = useState(open);
+  const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -73,42 +62,103 @@ export function FullPlayer({
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key !== 'Tab') return;
+
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled])',
+      );
+      if (!focusable?.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open || !visible) return;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const closeButton = dialogRef.current?.querySelector<HTMLButtonElement>('button[aria-label="Cerrar"]');
+    closeButton?.focus();
+    return () => previousFocus?.focus();
+  }, [open, visible]);
+
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
 
   if (!visible) return null;
 
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
   return (
-    <div className="ignore-capture fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      ref={dialogRef}
+      className="ignore-capture fixed inset-0 z-50"
+      role="dialog"
+      aria-modal={open}
+      aria-hidden={!open}
+      aria-label="Reproductor de música"
+    >
       <div
         className="absolute inset-0 bg-black/40 dark:bg-black/60 transition-opacity duration-300"
+        aria-hidden="true"
         onClick={onClose}
       />
-      <div
-        className={`relative w-full max-w-md max-h-[calc(100svh-2rem)] overflow-y-auto isolate glass glass-strong rounded-[48px] p-6 flex flex-col gap-6 transition-all duration-300 ${
-          open ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0 pointer-events-none'
+      <Glass
+        variant="regular"
+        className={`absolute inset-0 isolate h-[100svh] w-full overflow-hidden flex flex-col justify-between transition-opacity duration-300 ${
+          open ? 'opacity-100' : 'opacity-0 pointer-events-none'
         }`}
+        style={{
+          position: 'absolute',
+          inset: 0,
+          width: '100%',
+          height: '100svh',
+          overflow: 'hidden',
+          paddingTop: 'max(12px, env(safe-area-inset-top))',
+          paddingRight: 'max(20px, env(safe-area-inset-right))',
+          paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+          paddingLeft: 'max(20px, env(safe-area-inset-left))',
+          gap: 'clamp(8px, 2vh, 18px)',
+        }}
       >
-        {/* El modal flota sobre la UI: lleva cristal líquido. Sus botones de dentro ya no (regla de capas de la librería) */}
-        <LiquidGlassSurface domCanvas={domCanvas} pageRef={pageRef} radius={48} />
-        <div className="flex items-center justify-between">
-          <button type="button" className="pill-btn" aria-label="Cerrar" onClick={onClose}>
-            <ChevronDown size={20} />
-          </button>
+        <div className="flex shrink-0 items-center justify-between">
+          <Button icon={<ChevronDown size={20} />} aria-label="Cerrar" onClick={onClose} variant="glass" size="lg" />
           <span className={`text-[10px] font-bold uppercase tracking-[0.15em] ${T3}`}>Reproduciendo ahora</span>
-          <button type="button" className="pill-btn" aria-label="Más opciones">
-            <Ellipsis size={20} />
-          </button>
+          <Button
+            icon={muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+            aria-label={muted ? 'Activar sonido' : 'Silenciar'}
+            aria-pressed={muted}
+            onClick={onToggleMute}
+            variant="glass"
+            size="lg"
+          />
         </div>
 
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative w-full aspect-square rounded-[28px] bg-black/[0.04] dark:bg-black/[0.20] border border-black/[0.06] dark:border-white/[0.14] grid place-items-center">
-            <Music className="w-16 h-16 text-[#46464b] dark:text-white/85" />
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
+          <div className="relative aspect-square shrink-0" style={{ width: 'min(78vw, 40svh, 560px)' }}>
+            <AlbumArtwork
+              title={track?.title ?? 'Música'}
+              artist={track?.artist ?? 'Biblioteca'}
+              className="h-full w-full rounded-[28px] border border-white/25 shadow-[0_24px_70px_rgba(0,0,0,0.22)]"
+            />
             <div className="absolute -inset-6 rounded-full bg-white/30 dark:bg-white/5 blur-3xl -z-10" />
           </div>
           <div className="w-full text-center px-4">
@@ -117,49 +167,36 @@ export function FullPlayer({
           </div>
         </div>
 
-        <div className="w-full space-y-2">
-          <Slider value={progress} max={100} step={0.1} onChange={onSeek} ariaLabel="Progreso" className="w-full" />
+        <div className="w-full shrink-0 space-y-2">
+          <Slider value={progress} max={100} step={0.1} onChange={onSeek} ariaLabel="Progreso" className="w-full" disabled={duration <= 0} />
           <div className="flex justify-between font-mono text-[10px] tabular-nums text-neutral-500 dark:text-white/70">
             <span>{formatTime(currentTime)}</span>
             <span>{formatTime(duration)}</span>
           </div>
         </div>
 
-        <div className="flex items-center justify-between w-full px-6">
-          <button type="button" className="pill-btn" aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle}>
-            <Shuffle size={20} />
-          </button>
-          <button type="button" className="pill-btn" aria-label="Anterior" onClick={onPrev}>
-            <SkipBack size={24} />
-          </button>
+        <div className="flex w-full shrink-0 items-center justify-between px-3 sm:px-6">
+          <Button icon={<Shuffle size={20} />} aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle} disabled={!track} tint={shuffle ? '#ff375f' : undefined} variant="glass" size="lg" />
+          <Button icon={<SkipBack size={24} />} aria-label="Anterior" onClick={onPrev} disabled={!track} variant="glass" size="lg" />
           <GlassPlayButton
-            size={80}
+            size={76}
             isPlaying={isPlaying}
             onClick={onTogglePlay}
-            domCanvas={domCanvas}
-            pageRef={pageRef}
-            isDark={isDark}
+            disabled={!track}
           />
-          <button type="button" className="pill-btn" aria-label="Siguiente" onClick={onNext}>
-            <SkipForward size={24} />
-          </button>
-          <button
-            type="button"
-            className="pill-btn"
+          <Button icon={<SkipForward size={24} />} aria-label="Siguiente" onClick={onNext} disabled={!track} variant="glass" size="lg" />
+          <Button
+            icon={repeatMode === 2 ? <Repeat1 size={20} /> : <Repeat size={20} />}
             aria-label="Repetir"
             aria-pressed={repeatMode > 0}
             onClick={onCycleRepeat}
-          >
-            {repeatMode === 2 ? <Repeat1 size={20} /> : <Repeat size={20} />}
-          </button>
+            disabled={!track}
+            tint={repeatMode > 0 ? '#ff375f' : undefined}
+            variant="glass"
+            size="lg"
+          />
         </div>
-
-        <div className="flex items-center justify-center">
-          <button type="button" className="pill-btn" aria-label="Silenciar" aria-pressed={muted} onClick={onToggleMute}>
-            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-          </button>
-        </div>
-      </div>
+      </Glass>
     </div>
   );
 }
