@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5180",
+    "prebuild": "npm --prefix glisse run build",
     "build": "tsc -b && vite build",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
