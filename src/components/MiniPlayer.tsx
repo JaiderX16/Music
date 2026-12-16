@@ -1,5 +1,5 @@
 import { Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
-import { Button, Glass } from 'glisse';
+import { Button, Glass, useSidebar } from 'glisse';
 import { GlassPlayButton } from './GlassPlayButton';
 import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
@@ -49,20 +49,24 @@ export function MiniPlayer({
   onVolumeChange,
   onSeek,
 }: MiniPlayerProps) {
+  const { open: sidebarOpen } = useSidebar();
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
+  const playerControls = sidebarOpen ? 'hidden xl:flex' : 'hidden lg:flex';
+  const compactControls = sidebarOpen ? 'flex xl:hidden' : 'flex lg:hidden';
+  const volumeControls = sidebarOpen ? 'hidden xl:flex' : 'hidden lg:flex';
 
   return (
     <Glass
       variant="regular"
-      className="ignore-capture fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-4 right-4 z-30 mx-auto max-w-4xl overflow-hidden rounded-[28px] md:bottom-4 md:left-[352px] md:right-4"
+      className={`ignore-capture fixed bottom-[calc(88px+env(safe-area-inset-bottom))] left-4 right-4 z-30 mx-auto max-w-4xl overflow-hidden rounded-[28px] md:bottom-4 md:right-4 ${sidebarOpen ? 'md:left-[352px]' : 'md:left-4'}`}
       style={{ position: 'fixed', borderRadius: 28 }}
     >
-      <div className="relative p-3 flex items-center justify-between gap-3">
+      <div className="relative flex items-center justify-between gap-4 p-4">
         <button
           type="button"
           onClick={onOpenFull}
           aria-label={track ? `Abrir reproductor para ${track.title}, ${track.artist}` : 'Abrir reproductor'}
-          className="flex items-center gap-3 cursor-pointer flex-1 min-w-0 pr-4 group"
+          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-4"
         >
           <AlbumArtwork
             title={track?.title ?? 'Música'}
@@ -75,8 +79,8 @@ export function MiniPlayer({
           </div>
         </button>
 
-        <div className="hidden sm:flex flex-col items-center gap-1 w-1/3 max-w-xs">
-          <div className="flex items-center gap-2">
+        <div className={`${playerControls} w-2/5 max-w-sm shrink-0 flex-col items-center gap-2`}>
+          <div className="flex items-center gap-3">
             <Button icon={<Shuffle size={16} />} aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle} disabled={!track} tint={shuffle ? '#ff375f' : undefined} variant="glass" size="lg" />
             <Button icon={<SkipBack size={16} />} aria-label="Anterior" onClick={onPrev} disabled={!track} variant="glass" size="lg" />
             <GlassPlayButton
@@ -88,15 +92,15 @@ export function MiniPlayer({
             <Button icon={<SkipForward size={16} />} aria-label="Siguiente" onClick={onNext} disabled={!track} variant="glass" size="lg" />
             <Button icon={repeatMode === 2 ? <Repeat1 size={16} /> : <Repeat size={16} />} aria-label="Repetir" aria-pressed={repeatMode > 0} onClick={onCycleRepeat} disabled={!track} tint={repeatMode > 0 ? '#ff375f' : undefined} variant="glass" size="lg" />
           </div>
-          <div className="flex items-center gap-2 w-full">
+          <div className="flex w-full items-center gap-3">
             <span className={`font-mono text-[10px] tabular-nums ${T3}`}>{formatTime(currentTime)}</span>
             <Slider value={progress} max={100} step={0.1} onChange={onSeek} ariaLabel="Progreso" className="w-full" disabled={duration <= 0} />
             <span className={`font-mono text-[10px] tabular-nums ${T3}`}>{formatTime(duration)}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <div className="md:hidden flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-4">
+          <div className={`${compactControls} items-center gap-3`}>
             <GlassPlayButton
               size={44}
               isPlaying={isPlaying}
@@ -105,7 +109,7 @@ export function MiniPlayer({
             />
             <Button icon={<SkipForward size={20} />} aria-label="Siguiente canción" onClick={onNext} disabled={!track} variant="glass" size="lg" />
           </div>
-          <div className="hidden md:flex items-center gap-2">
+          <div className={`${volumeControls} items-center gap-3`}>
             <Button icon={muted ? <VolumeX size={16} /> : <Volume2 size={16} />} aria-label={muted ? 'Activar sonido' : 'Silenciar'} aria-pressed={muted} onClick={onToggleMute} variant="glass" size="lg" />
             <Slider
               value={muted ? 0 : volume}
@@ -113,7 +117,7 @@ export function MiniPlayer({
               step={0.01}
               onChange={onVolumeChange}
               ariaLabel="Volumen"
-              className="w-24"
+              className="w-28"
             />
           </div>
         </div>

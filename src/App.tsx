@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import { useAudioPlayer } from './hooks/useAudioPlayer';
 import { useTheme } from './hooks/useTheme';
@@ -17,6 +17,7 @@ export default function App() {
   const { theme, toggleTheme } = useTheme();
   const {
     tracks,
+    playlists,
     currentIndex,
     isPlaying,
     isShuffle,
@@ -25,11 +26,17 @@ export default function App() {
     muted,
     currentTime,
     duration,
-    isOffline,
     libraryReady,
     storageError,
+    playbackError,
     addFiles,
     playTrack,
+    playPlaylist,
+    toggleFavorite,
+    createPlaylist,
+    removePlaylist,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
     togglePlay,
     next,
     prev,
@@ -39,32 +46,37 @@ export default function App() {
     toggleShuffle,
     cycleRepeat,
     removeTrack,
-    toggleOffline,
   } = useAudioPlayer();
 
   const [filter, setFilter] = useState<LibraryFilter>('songs');
   const [mobileSection, setMobileSection] = useState<MobileSection>('library');
   const [query, setQuery] = useState('');
   const [fullOpen, setFullOpen] = useState(false);
+  const [selectedPlaylistId, setSelectedPlaylistId] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const currentTrack = tracks[currentIndex] ?? null;
 
-  const counts = useMemo(
-    () => ({
-      playlists: tracks.length,
-      artists: new Set(tracks.map((t) => t.artist)).size,
-      albums: new Set(tracks.map((t) => t.album)).size,
-      songs: tracks.length,
-    }),
-    [tracks],
-  );
-
   const openFilePicker = useCallback(() => {
     if (!libraryReady) return;
     fileInputRef.current?.click();
   }, [libraryReady]);
+
+  const changeMobileSection = useCallback((section: MobileSection) => {
+    setQuery('');
+    setMobileSection(section);
+  }, []);
+
+  const changeFilter = useCallback((nextFilter: LibraryFilter) => {
+    setFilter(nextFilter);
+    setSelectedPlaylistId(null);
+  }, []);
+
+  const handleDeletePlaylist = useCallback(async (playlistId: string) => {
+    const deleted = await removePlaylist(playlistId);
+    if (deleted) setSelectedPlaylistId((selectedId) => selectedId === playlistId ? null : selectedId);
+  }, [removePlaylist]);
 
   const handleFiles = useCallback(
     (files: File[]) => {
@@ -101,13 +113,10 @@ export default function App() {
       >
         <Sidebar
           filter={filter}
-          onFilterChange={setFilter}
-          counts={counts}
+          onFilterChange={changeFilter}
           onAddRequest={openFilePicker}
           theme={theme}
           onToggleTheme={toggleTheme}
-          isOffline={isOffline}
-          onToggleOffline={toggleOffline}
           libraryReady={libraryReady}
         />
 
@@ -124,9 +133,17 @@ export default function App() {
             ) : (
               <TrackList
                 tracks={tracks}
+                playlists={playlists}
                 filter={filter}
-                counts={counts}
-                onFilterChange={setFilter}
+                selectedPlaylistId={selectedPlaylistId}
+                onSelectPlaylist={setSelectedPlaylistId}
+                onCreatePlaylist={createPlaylist}
+                onDeletePlaylist={handleDeletePlaylist}
+                onAddTrackToPlaylist={addTrackToPlaylist}
+                onRemoveTrackFromPlaylist={removeTrackFromPlaylist}
+                onPlayPlaylist={playPlaylist}
+                onToggleFavorite={toggleFavorite}
+                onFilterChange={changeFilter}
                 query={query}
                 currentIndex={currentIndex}
                 isPlaying={isPlaying}
@@ -140,17 +157,23 @@ export default function App() {
                 showSearch={mobileSection === 'search'}
                 theme={theme}
                 onToggleTheme={toggleTheme}
-                isOffline={isOffline}
-                onToggleOffline={toggleOffline}
               />
             )}
           </div>
           <div className="hidden md:block">
             <TrackList
               tracks={tracks}
+              playlists={playlists}
               filter={filter}
-              counts={counts}
-              onFilterChange={setFilter}
+              selectedPlaylistId={selectedPlaylistId}
+              onSelectPlaylist={setSelectedPlaylistId}
+              onCreatePlaylist={createPlaylist}
+              onDeletePlaylist={handleDeletePlaylist}
+              onAddTrackToPlaylist={addTrackToPlaylist}
+              onRemoveTrackFromPlaylist={removeTrackFromPlaylist}
+              onPlayPlaylist={playPlaylist}
+              onToggleFavorite={toggleFavorite}
+              onFilterChange={changeFilter}
               query={query}
               currentIndex={currentIndex}
               isPlaying={isPlaying}
@@ -184,15 +207,27 @@ export default function App() {
         onSeek={seek}
       />
 
+      {playbackError && (
+        <p
+          className="ignore-capture fixed bottom-[calc(174px+env(safe-area-inset-bottom))] left-4 right-4 z-40 mx-auto max-w-4xl rounded-2xl border border-amber-700/20 bg-amber-500/95 px-4 py-3 text-sm text-amber-950 shadow-lg md:bottom-24 md:left-[352px] md:right-4"
+          role="alert"
+        >
+          {playbackError}
+        </p>
+      )}
+
       <MobileNavigation
         active={mobileSection}
-        onChange={setMobileSection}
+        onChange={changeMobileSection}
       />
 
       <FullPlayer
         open={fullOpen}
         onClose={() => setFullOpen(false)}
         track={currentTrack}
+        playlists={playlists}
+        onAddTrackToPlaylist={addTrackToPlaylist}
+        isFavorite={currentTrack?.isFavorite ?? false}
         isPlaying={isPlaying}
         currentTime={currentTime}
         duration={duration}
@@ -207,6 +242,9 @@ export default function App() {
         onCycleRepeat={cycleRepeat}
         onSeek={seek}
         onVolumeChange={setVolume}
+        onToggleFavorite={() => {
+          if (currentTrack) toggleFavorite(currentTrack.id);
+        }}
       />
 
       <input

@@ -45,3 +45,54 @@
   --lg-tab-vivid: #ff375f 18%;
 }
 
+.lg-sidebar .lg-sidebar-bar > .lg-sidebar-trigger {
+  width: 40px !important;
+  height: 40px !important;
+}
+
+.lg-sidebar[data-state="expanded"] > .lg-sidebar-bar > .lg-sidebar-trigger {
+  transform: translate(4px, -8px);
+}
+
+.lg-sidebar .lg-sidebar-trigger-slot {
+  margin-inline-start: 8px;
+}
+
+.delete-confirmation-menu > .lg-button {
+  --lg-tint: #ff383c;
+  --lg-button-fill: color-mix(in srgb, var(--lg-tint) 86%, transparent);
+  color: #fff;
+  background-color: var(--lg-button-fill);
+}
+
+.delete-confirmation-menu > .lg-button:is(:active, [data-pressed]) {
+  background-color: color-mix(in srgb, var(--lg-button-fill) 85%, #000);
+}
+
+.delete-confirmation-menu .lg-menu-card[data-custom-content] {
+  width: 220px;
+}
+
+@media (max-width: 440px) {
+  .full-player-controls .full-player-action-group .lg-button[data-icon="only"],
+  .full-player-controls .full-player-transport > .lg-button[data-icon="only"]:not(:nth-child(2)) {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (max-width: 400px) {
+  .full-player-controls {
+    column-gap: 4px;
+    padding-inline: 0;
+  }
+
+  .full-player-action-group {
+    gap: 4px;
+  }
+
+  .full-player-transport {
+    gap: 8px;
+  }
+}
+

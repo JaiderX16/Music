@@ -4,6 +4,14 @@ export type Track = {
   artist: string;
   album: string;
   src: string;
+  isFavorite: boolean;
 };
 
-export type LibraryFilter = 'playlists' | 'artists' | 'albums' | 'songs';
+export type Playlist = {
+  id: string;
+  name: string;
+  trackIds: string[];
+  createdAt: number;
+};
+
+export type LibraryFilter = 'playlists' | 'favorites' | 'artists' | 'albums' | 'songs';

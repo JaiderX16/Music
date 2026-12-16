@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
+import { ChevronDown, Heart, ListMusic, ListPlus, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX } from 'lucide-react';
 import { Button, Glass, Menu } from 'glisse';
 import { GlassPlayButton } from './GlassPlayButton';
 import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
 import { formatTime } from '../hooks/useAudioPlayer';
-import type { Track } from '../types';
+import type { Playlist, Track } from '../types';
 
 const T1 = 'text-neutral-900 dark:text-white';
 const T3 = 'text-[#46464b] dark:text-white/85';
@@ -15,6 +15,7 @@ interface FullPlayerProps {
   open: boolean;
   onClose: () => void;
   track: Track | null;
+  isFavorite: boolean;
   isPlaying: boolean;
   currentTime: number;
   duration: number;
@@ -29,12 +30,16 @@ interface FullPlayerProps {
   onCycleRepeat: () => void;
   onSeek: (percent: number) => void;
   onVolumeChange: (value: number) => void;
+  onToggleFavorite: () => void;
+  playlists: Playlist[];
+  onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
 }
 
 export function FullPlayer({
   open,
   onClose,
   track,
+  isFavorite,
   isPlaying,
   currentTime,
   duration,
@@ -49,6 +54,9 @@ export function FullPlayer({
   onCycleRepeat,
   onSeek,
   onVolumeChange,
+  onToggleFavorite,
+  playlists,
+  onAddTrackToPlaylist,
 }: FullPlayerProps) {
   const [visible, setVisible] = useState(open);
   const [entered, setEntered] = useState(false);
@@ -190,9 +198,11 @@ export function FullPlayer({
             />
             <div className="absolute -inset-6 rounded-full bg-white/30 dark:bg-white/5 blur-3xl -z-10" />
           </div>
-          <div className="w-full text-center px-4">
-            <p className={`text-xl font-semibold truncate ${T1}`}>{track ? track.title : 'Ninguna canción'}</p>
-            <p className={`text-base truncate ${T3}`}>{track ? track.artist : 'Selecciona o agrega música'}</p>
+          <div className="w-full min-w-0 px-4 text-center">
+            <div className="min-w-0">
+              <p className={`text-xl font-semibold truncate ${T1}`}>{track ? track.title : 'Ninguna canción'}</p>
+              <p className={`text-base truncate ${T3}`}>{track ? track.artist : 'Selecciona o agrega música'}</p>
+            </div>
           </div>
         </div>
 
@@ -204,9 +214,21 @@ export function FullPlayer({
           </div>
         </div>
 
-        <div className="grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center px-3 sm:px-6">
-          <Button className="justify-self-start" icon={<Shuffle size={20} />} aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle} disabled={!track} tint={shuffle ? '#ff375f' : undefined} variant="glass" size="lg" />
-          <div className="flex items-center gap-3 sm:gap-6">
+        <div className="full-player-controls grid w-full shrink-0 grid-cols-[auto_auto_auto] items-center justify-between gap-2 px-1 sm:px-6">
+          <div className="full-player-action-group flex items-center gap-2 justify-self-start">
+            <Button icon={<Shuffle size={20} />} aria-label="Shuffle" aria-pressed={shuffle} onClick={onToggleShuffle} disabled={!track} tint={shuffle ? '#ff375f' : undefined} variant="glass" size="lg" />
+            <Button
+              icon={<Heart size={20} fill={isFavorite ? 'currentColor' : 'none'} />}
+              aria-label={isFavorite ? `Quitar ${track?.title ?? 'canción'} de favoritos` : `Agregar ${track?.title ?? 'canción'} a favoritos`}
+              aria-pressed={isFavorite}
+              disabled={!track}
+              tint={isFavorite ? '#ff375f' : undefined}
+              variant="glass"
+              size="lg"
+              onClick={onToggleFavorite}
+            />
+          </div>
+          <div className="full-player-transport flex items-center gap-3 sm:gap-6">
             <Button icon={<SkipBack size={24} />} aria-label="Anterior" onClick={onPrev} disabled={!track} variant="glass" size="lg" />
             <GlassPlayButton
               size={76}
@@ -216,17 +238,48 @@ export function FullPlayer({
             />
             <Button icon={<SkipForward size={24} />} aria-label="Siguiente" onClick={onNext} disabled={!track} variant="glass" size="lg" />
           </div>
-          <Button
-            className="justify-self-end"
-            icon={repeatMode === 2 ? <Repeat1 size={20} /> : <Repeat size={20} />}
-            aria-label="Repetir"
-            aria-pressed={repeatMode > 0}
-            onClick={onCycleRepeat}
-            disabled={!track}
-            tint={repeatMode > 0 ? '#ff375f' : undefined}
-            variant="glass"
-            size="lg"
-          />
+          <div className="full-player-action-group flex items-center gap-2 justify-self-end">
+            {track ? (
+              <Menu
+                aria-label={`Agregar ${track.title} a una playlist`}
+                icon={<ListPlus size={20} />}
+              >
+                <div className="min-w-52 space-y-1 p-2">
+                  <p className="px-2 py-1 text-xs font-semibold text-neutral-500 dark:text-white/60">Agregar a playlist</p>
+                  {playlists.length > 0 ? playlists.map((playlist) => {
+                    const alreadyAdded = playlist.trackIds.includes(track.id);
+                    return (
+                      <button
+                        key={playlist.id}
+                        type="button"
+                        disabled={alreadyAdded}
+                        aria-label={alreadyAdded ? `${track.title} ya está en ${playlist.name}` : `Agregar ${track.title} a ${playlist.name}`}
+                        onClick={() => onAddTrackToPlaylist(playlist.id, track.id)}
+                        className="flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left text-sm text-neutral-900 hover:bg-black/5 disabled:opacity-40 dark:text-white dark:hover:bg-white/10"
+                      >
+                        <ListMusic size={15} />
+                        <span className="truncate">{playlist.name}</span>
+                      </button>
+                    );
+                  }) : (
+                    <p className="px-2 py-2 text-sm text-neutral-600 dark:text-white/70">Aún no hay playlists.</p>
+                  )}
+                </div>
+              </Menu>
+            ) : (
+              <Button icon={<ListPlus size={20} />} aria-label="Agregar a playlist" disabled variant="glass" size="lg" />
+            )}
+            <Button
+              icon={repeatMode === 2 ? <Repeat1 size={20} /> : <Repeat size={20} />}
+              aria-label="Repetir"
+              aria-pressed={repeatMode > 0}
+              onClick={onCycleRepeat}
+              disabled={!track}
+              tint={repeatMode > 0 ? '#ff375f' : undefined}
+              variant="glass"
+              size="lg"
+            />
+          </div>
         </div>
       </Glass>
     </div>

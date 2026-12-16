@@ -1,8 +1,9 @@
-import type { Track } from '../types';
+import type { Playlist, Track } from '../types';
 
 const DATABASE_NAME = 'music-library';
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 const STORE_NAME = 'tracks';
+const PLAYLIST_STORE_NAME = 'playlists';
 
 export type StoredTrack = Omit<Track, 'src'> & {
   file: Blob;
@@ -17,6 +18,9 @@ function openDatabase(): Promise<IDBDatabase> {
       const database = request.result;
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!database.objectStoreNames.contains(PLAYLIST_STORE_NAME)) {
+        database.createObjectStore(PLAYLIST_STORE_NAME, { keyPath: 'id' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -63,8 +67,17 @@ export async function saveStoredTracks(tracks: StoredTrack[]): Promise<void> {
 export async function deleteStoredTrack(id: string): Promise<void> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    const transaction = database.transaction([STORE_NAME, PLAYLIST_STORE_NAME], 'readwrite');
     transaction.objectStore(STORE_NAME).delete(id);
+    const playlists = transaction.objectStore(PLAYLIST_STORE_NAME);
+    const request = playlists.getAll() as IDBRequest<Playlist[]>;
+    request.onsuccess = () => {
+      request.result.forEach((playlist) => {
+        if (playlist.trackIds.includes(id)) {
+          playlists.put({ ...playlist, trackIds: playlist.trackIds.filter((trackId) => trackId !== id) });
+        }
+      });
+    };
     transaction.oncomplete = () => {
       database.close();
       resolve();
@@ -76,6 +89,83 @@ export async function deleteStoredTrack(id: string): Promise<void> {
     transaction.onabort = () => {
       database.close();
       reject(transaction.error ?? new Error('Se canceló la eliminación de la canción.'));
+    };
+  });
+}
+
+export async function setStoredTrackFavorite(id: string, isFavorite: boolean): Promise<void> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(STORE_NAME, 'readwrite');
+    const store = transaction.objectStore(STORE_NAME);
+    const request = store.get(id) as IDBRequest<StoredTrack | undefined>;
+    request.onsuccess = () => {
+      if (request.result) store.put({ ...request.result, isFavorite });
+    };
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('No se pudo actualizar el favorito.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Se canceló la actualización del favorito.'));
+    };
+  });
+}
+
+export async function readStoredPlaylists(): Promise<Playlist[]> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(PLAYLIST_STORE_NAME, 'readonly');
+    const request = transaction.objectStore(PLAYLIST_STORE_NAME).getAll() as IDBRequest<Playlist[]>;
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('No se pudieron leer las playlists.'));
+    transaction.oncomplete = () => database.close();
+    transaction.onerror = () => database.close();
+    transaction.onabort = () => database.close();
+  });
+}
+
+export async function saveStoredPlaylist(playlist: Playlist): Promise<void> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(PLAYLIST_STORE_NAME, 'readwrite');
+    transaction.objectStore(PLAYLIST_STORE_NAME).put(playlist);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('No se pudo guardar la playlist.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Se canceló el guardado de la playlist.'));
+    };
+  });
+}
+
+export async function deleteStoredPlaylist(id: string): Promise<void> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(PLAYLIST_STORE_NAME, 'readwrite');
+    transaction.objectStore(PLAYLIST_STORE_NAME).delete(id);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('No se pudo eliminar la playlist.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('Se canceló la eliminación de la playlist.'));
     };
   });
 }

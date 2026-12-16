@@ -18,14 +18,11 @@ export function MobileLanding({ mode, tracks, libraryReady, onPlayTrack, onAddRe
   return (
     <div className="px-5 pb-44 pt-10">
       <header className="mb-6 flex items-end justify-between">
-        <div className="flex min-w-0 items-center gap-3">
-          <img src="/music-logo.png" alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500 dark:text-white/55">
-              Tu espacio musical
-            </p>
-            <h1 className="text-4xl font-bold tracking-tight text-neutral-950 dark:text-white">{title}</h1>
-          </div>
+        <div className="min-w-0">
+          <p className="mb-1 text-xs font-semibold uppercase tracking-[0.16em] text-neutral-500 dark:text-white/55">
+            Tu espacio musical
+          </p>
+          <h1 className="text-4xl font-bold tracking-tight text-neutral-950 dark:text-white">{title}</h1>
         </div>
         <Button
           icon={<Plus size={20} />}

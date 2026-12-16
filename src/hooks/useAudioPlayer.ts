@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Track } from '../types';
-import { deleteStoredTrack, readStoredTracks, saveStoredTracks } from '../lib/musicStorage';
+import type { Playlist, Track } from '../types';
+import {
+  deleteStoredPlaylist,
+  deleteStoredTrack,
+  readStoredPlaylists,
+  readStoredTracks,
+  saveStoredPlaylist,
+  saveStoredTracks,
+  setStoredTrackFavorite,
+} from '../lib/musicStorage';
 import type { StoredTrack } from '../lib/musicStorage';
 
 export type RepeatMode = 0 | 1 | 2;
@@ -19,6 +27,21 @@ interface PlayerState {
   isPlaying: boolean;
   isShuffle: boolean;
   repeatMode: RepeatMode;
+  queueTrackIds: string[] | null;
+}
+
+function nextQueueIndex(state: PlayerState): number | null {
+  const queue = state.queueTrackIds ?? state.tracks.map((track) => track.id);
+  const currentTrackId = state.tracks[state.currentIndex]?.id;
+  const currentQueueIndex = currentTrackId ? queue.indexOf(currentTrackId) : -1;
+  if (queue.length === 0 || currentQueueIndex < 0) return null;
+  if (state.repeatMode === 0 && !state.isShuffle && currentQueueIndex === queue.length - 1) return null;
+
+  const nextId = state.isShuffle
+    ? queue[Math.floor(Math.random() * queue.length)]
+    : queue[(currentQueueIndex + 1) % queue.length];
+  const index = state.tracks.findIndex((track) => track.id === nextId);
+  return index < 0 ? null : index;
 }
 
 export function useAudioPlayer() {
@@ -27,12 +50,12 @@ export function useAudioPlayer() {
   if (audioRef.current === null) audioRef.current = new Audio();
   const audioElement = audioRef.current;
   const objectUrlsRef = useRef<Set<string>>(new Set());
-  const resolvedOfflineUrlsRef = useRef<Map<string, string>>(new Map());
   const loadRequestRef = useRef(0);
   const nextStoragePositionRef = useRef(0);
   const persistenceQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   const [tracks, setTracks] = useState<Track[]>([]);
+  const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isShuffle, setIsShuffle] = useState(false);
@@ -41,10 +64,12 @@ export function useAudioPlayer() {
   const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [isOffline, setIsOffline] = useState(true);
   const [libraryReady, setLibraryReady] = useState(false);
   const [storageError, setStorageError] = useState<string | null>(null);
-  const isOfflineRef = useRef(true);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
+  const playlistsRef = useRef<Playlist[]>([]);
+  const [queueTrackIds, setQueueTrackIds] = useState<string[] | null>(null);
+  playlistsRef.current = playlists;
 
   const stateRef = useRef<PlayerState>({
     tracks: [],
@@ -52,16 +77,16 @@ export function useAudioPlayer() {
     isPlaying: false,
     isShuffle: false,
     repeatMode: 0,
+    queueTrackIds: null,
   });
-  stateRef.current = { tracks, currentIndex, isPlaying, isShuffle, repeatMode };
-  isOfflineRef.current = isOffline;
+  stateRef.current = { tracks, currentIndex, isPlaying, isShuffle, repeatMode, queueTrackIds };
 
   useEffect(() => {
     let cancelled = false;
     const audio = audioElement;
 
-    void readStoredTracks()
-      .then((storedTracks) => {
+    void Promise.all([readStoredTracks(), readStoredPlaylists()])
+      .then(([storedTracks, storedPlaylists]) => {
         if (cancelled) return;
         const orderedTracks = [...storedTracks].sort((a, b) => a.position - b.position);
         nextStoragePositionRef.current = orderedTracks.reduce(
@@ -71,9 +96,11 @@ export function useAudioPlayer() {
         const restoredTracks = orderedTracks.map(({ file, position: _position, ...track }) => {
           const src = URL.createObjectURL(file);
           objectUrlsRef.current.add(src);
-          return { ...track, src };
+          return { ...track, src, isFavorite: Boolean(track.isFavorite) };
         });
         setTracks(restoredTracks);
+        playlistsRef.current = storedPlaylists;
+        setPlaylists(storedPlaylists);
         const firstTrack = restoredTracks[0];
         setCurrentIndex(firstTrack ? 0 : -1);
         if (firstTrack) {
@@ -95,60 +122,47 @@ export function useAudioPlayer() {
     };
   }, []);
 
-  const resolveOfflineSrc = useCallback(async (src: string): Promise<string> => {
-    const isRemote = src.startsWith('http://') || src.startsWith('https://');
-    if (!isOfflineRef.current || !isRemote) return src;
-    const existingObjectUrl = resolvedOfflineUrlsRef.current.get(src);
-    if (existingObjectUrl) return existingObjectUrl;
-    try {
-      const cache = await caches.open('music-offline-v1');
-      const url = new URL(src, window.location.href);
-      const cached = await cache.match(url);
-      const response = cached
-        ? cached
-        : await (async () => {
-            const res = await fetch(src);
-            const blob = await res.blob();
-            await cache.put(url, new Response(blob));
-            return new Response(blob);
-          })();
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      objectUrlsRef.current.add(objectUrl);
-      resolvedOfflineUrlsRef.current.set(src, objectUrl);
-      return objectUrl;
-    } catch {
-      return src;
-    }
-  }, []);
-
-  const loadTrack = useCallback(async (index: number, autoplay: boolean, source: Track[] = stateRef.current.tracks) => {
+  const loadTrack = useCallback((index: number, autoplay: boolean, source: Track[] = stateRef.current.tracks) => {
     if (source.length === 0) return;
     const track = source[index];
     if (!track) return;
     const requestId = ++loadRequestRef.current;
     const audio = audioElement;
     setCurrentIndex(index);
-    const src = await resolveOfflineSrc(track.src);
-    if (requestId !== loadRequestRef.current) return;
-    audio.src = src;
+    setPlaybackError(null);
+    audio.src = track.src;
     audio.load();
     setCurrentTime(0);
     if (autoplay) {
       audio.play().then(() => {
         if (requestId === loadRequestRef.current) setIsPlaying(true);
-      }).catch(() => {});
+      }).catch(() => {
+        if (requestId === loadRequestRef.current) {
+          setPlaybackError('No se pudo reproducir este archivo. Prueba con otro formato de audio.');
+        }
+      });
     } else {
       setIsPlaying(false);
     }
-  }, [resolveOfflineSrc]);
+  }, [audioElement]);
 
   const playTrack = useCallback(
     (index: number) => {
+      setQueueTrackIds(null);
       void loadTrack(index, true);
     },
     [loadTrack],
   );
+
+  const playPlaylist = useCallback((trackIds: string[], startTrackId?: string) => {
+    const state = stateRef.current;
+    const queue = trackIds.filter((id) => state.tracks.some((track) => track.id === id));
+    const trackId = startTrackId && queue.includes(startTrackId) ? startTrackId : queue[0];
+    if (!trackId) return;
+    const index = state.tracks.findIndex((track) => track.id === trackId);
+    setQueueTrackIds(queue);
+    void loadTrack(index, true, state.tracks);
+  }, [loadTrack]);
 
   const togglePlay = useCallback(() => {
     const s = stateRef.current;
@@ -160,44 +174,49 @@ export function useAudioPlayer() {
       setIsPlaying(false);
       return;
     }
-    const play = async () => {
+    const play = () => {
       const track = s.tracks[s.currentIndex];
       if (!track) return;
       const requestId = ++loadRequestRef.current;
-      const src = await resolveOfflineSrc(track.src);
-      if (requestId !== loadRequestRef.current) return;
-      if (audio.src !== new URL(src, window.location.href).href) {
-        audio.src = src;
+      setPlaybackError(null);
+      if (audio.src !== new URL(track.src, window.location.href).href) {
+        audio.src = track.src;
         audio.load();
       }
       audio.play().then(() => {
         if (requestId === loadRequestRef.current) setIsPlaying(true);
-      }).catch(() => {});
+      }).catch(() => {
+        if (requestId === loadRequestRef.current) {
+          setPlaybackError('No se pudo reproducir este archivo. Prueba con otro formato de audio.');
+        }
+      });
     };
     void play();
-  }, [resolveOfflineSrc]);
+  }, [audioElement]);
 
   const next = useCallback(() => {
     const s = stateRef.current;
     const audio = audioElement;
-    if (s.tracks.length === 0) return;
-    const lastIndex = s.tracks.length - 1;
-    if (s.repeatMode === 0 && !s.isShuffle && s.currentIndex >= lastIndex) {
+    const nextIndex = nextQueueIndex(s);
+    if (nextIndex === null) {
       loadRequestRef.current += 1;
       audio.pause();
       setIsPlaying(false);
       return;
     }
-    const nextIndex = s.isShuffle
-      ? Math.floor(Math.random() * s.tracks.length)
-      : (s.currentIndex + 1) % s.tracks.length;
     void loadTrack(nextIndex, true, s.tracks);
   }, [loadTrack]);
 
   const prev = useCallback(() => {
     const s = stateRef.current;
     if (s.tracks.length === 0) return;
-    const index = s.currentIndex - 1 < 0 ? s.tracks.length - 1 : s.currentIndex - 1;
+    const queue = s.queueTrackIds ?? s.tracks.map((track) => track.id);
+    if (queue.length === 0) return;
+    const currentTrackId = s.tracks[s.currentIndex]?.id;
+    const currentQueueIndex = currentTrackId ? queue.indexOf(currentTrackId) : -1;
+    const previousQueueIndex = currentQueueIndex <= 0 ? queue.length - 1 : currentQueueIndex - 1;
+    const index = s.tracks.findIndex((track) => track.id === queue[previousQueueIndex]);
+    if (index < 0) return;
     void loadTrack(index, true);
   }, [loadTrack]);
 
@@ -250,7 +269,7 @@ export function useAudioPlayer() {
           artist = parts[0].trim();
           title = parts[1].trim();
         }
-        return { id: crypto.randomUUID(), title, artist, album, src: objectUrl };
+        return { id: crypto.randomUUID(), title, artist, album, src: objectUrl, isFavorite: false };
       });
       if (newTracks.length === 0) return;
       const wasEmpty = stateRef.current.tracks.length === 0;
@@ -294,14 +313,15 @@ export function useAudioPlayer() {
 
           objectUrlsRef.current.delete(track.src);
           URL.revokeObjectURL(track.src);
-          const resolvedOfflineUrl = resolvedOfflineUrlsRef.current.get(track.src);
-          if (resolvedOfflineUrl) {
-            resolvedOfflineUrlsRef.current.delete(track.src);
-            objectUrlsRef.current.delete(resolvedOfflineUrl);
-            URL.revokeObjectURL(resolvedOfflineUrl);
-          }
           const nextTracks = current.tracks.filter((item) => item.id !== track.id);
           setTracks(nextTracks);
+          const nextPlaylists = playlistsRef.current.map((playlist) => ({
+            ...playlist,
+            trackIds: playlist.trackIds.filter((trackId) => trackId !== track.id),
+          }));
+          playlistsRef.current = nextPlaylists;
+          setPlaylists(nextPlaylists);
+          setQueueTrackIds((currentQueue) => currentQueue?.filter((trackId) => trackId !== track.id) ?? null);
           if (nextTracks.length === 0) {
             loadRequestRef.current += 1;
             audio.pause();
@@ -310,6 +330,7 @@ export function useAudioPlayer() {
             setIsPlaying(false);
             setCurrentTime(0);
             setDuration(0);
+            setPlaybackError(null);
             return;
           }
 
@@ -329,6 +350,87 @@ export function useAudioPlayer() {
     [loadTrack],
   );
 
+  const toggleFavorite = useCallback((trackId: string) => {
+    const track = stateRef.current.tracks.find((item) => item.id === trackId);
+    if (!track) return;
+    const isFavorite = !track.isFavorite;
+    setTracks((currentTracks) => currentTracks.map((item) => item.id === trackId ? { ...item, isFavorite } : item));
+
+    const saveOperation = persistenceQueueRef.current.then(() => setStoredTrackFavorite(trackId, isFavorite));
+    persistenceQueueRef.current = saveOperation.catch((error: unknown) => {
+      setStorageError(error instanceof Error ? error.message : 'No se pudo actualizar el favorito.');
+      setTracks((currentTracks) => currentTracks.map((item) => item.id === trackId ? { ...item, isFavorite: track.isFavorite } : item));
+    });
+  }, []);
+
+  const createPlaylist = useCallback(async (name: string): Promise<Playlist | null> => {
+    const cleanedName = name.trim();
+    if (!cleanedName) return null;
+    const playlist: Playlist = {
+      id: crypto.randomUUID(),
+      name: cleanedName,
+      trackIds: [],
+      createdAt: Date.now(),
+    };
+    const saveOperation = persistenceQueueRef.current.then(() => saveStoredPlaylist(playlist));
+    persistenceQueueRef.current = saveOperation.catch((error: unknown) => {
+      setStorageError(error instanceof Error ? error.message : 'No se pudo guardar la playlist.');
+    });
+    try {
+      await saveOperation;
+    } catch {
+      return null;
+    }
+    const nextPlaylists = [...playlistsRef.current, playlist];
+    playlistsRef.current = nextPlaylists;
+    setPlaylists(nextPlaylists);
+    return playlist;
+  }, []);
+
+  const updatePlaylist = useCallback(async (playlist: Playlist) => {
+    const saveOperation = persistenceQueueRef.current.then(() => saveStoredPlaylist(playlist));
+    persistenceQueueRef.current = saveOperation.catch((error: unknown) => {
+      setStorageError(error instanceof Error ? error.message : 'No se pudo actualizar la playlist.');
+    });
+    try {
+      await saveOperation;
+    } catch {
+      return false;
+    }
+    const nextPlaylists = playlistsRef.current.map((item) => item.id === playlist.id ? playlist : item);
+    playlistsRef.current = nextPlaylists;
+    setPlaylists(nextPlaylists);
+    return true;
+  }, []);
+
+  const addTrackToPlaylist = useCallback(async (playlistId: string, trackId: string) => {
+    const playlist = playlistsRef.current.find((item) => item.id === playlistId);
+    if (!playlist || playlist.trackIds.includes(trackId) || !stateRef.current.tracks.some((track) => track.id === trackId)) return;
+    await updatePlaylist({ ...playlist, trackIds: [...playlist.trackIds, trackId] });
+  }, [updatePlaylist]);
+
+  const removeTrackFromPlaylist = useCallback(async (playlistId: string, trackId: string) => {
+    const playlist = playlistsRef.current.find((item) => item.id === playlistId);
+    if (!playlist || !playlist.trackIds.includes(trackId)) return;
+    await updatePlaylist({ ...playlist, trackIds: playlist.trackIds.filter((id) => id !== trackId) });
+  }, [updatePlaylist]);
+
+  const removePlaylist = useCallback(async (playlistId: string) => {
+    const deleteOperation = persistenceQueueRef.current.then(() => deleteStoredPlaylist(playlistId));
+    persistenceQueueRef.current = deleteOperation.catch((error: unknown) => {
+      setStorageError(error instanceof Error ? error.message : 'No se pudo eliminar la playlist.');
+    });
+    try {
+      await deleteOperation;
+    } catch {
+      return false;
+    }
+    const nextPlaylists = playlistsRef.current.filter((playlist) => playlist.id !== playlistId);
+    playlistsRef.current = nextPlaylists;
+    setPlaylists(nextPlaylists);
+    return true;
+  }, []);
+
   useEffect(() => {
     const audio = audioElement;
     const onTimeUpdate = () => {
@@ -345,22 +447,36 @@ export function useAudioPlayer() {
         audio.currentTime = 0;
         audio.play().then(() => {
           setIsPlaying(true);
-        }).catch(() => {});
+        }).catch(() => {
+          setPlaybackError('No se pudo repetir este archivo de audio.');
+        });
         return;
       }
-      const lastIndex = s.tracks.length - 1;
-      if (s.repeatMode === 0 && !s.isShuffle && s.currentIndex >= lastIndex) {
+      const nextIndex = nextQueueIndex(s);
+      if (nextIndex === null) {
         audio.pause();
         setIsPlaying(false);
         return;
       }
-      const nextIndex = s.isShuffle
-        ? Math.floor(Math.random() * s.tracks.length)
-        : (s.currentIndex + 1) % s.tracks.length;
       void loadTrack(nextIndex, true, s.tracks);
     };
-    const onPlay = () => setIsPlaying(true);
+    const onPlay = () => {
+      setIsPlaying(true);
+      setPlaybackError(null);
+    };
     const onPause = () => setIsPlaying(false);
+    const onError = () => {
+      if (!audio.src || !stateRef.current.tracks[stateRef.current.currentIndex]) return;
+      const code = audio.error?.code;
+      setPlaybackError(
+        code === 3
+          ? 'El archivo de audio no se pudo decodificar.'
+          : code === 4
+            ? 'Este formato de audio no es compatible.'
+            : 'No se pudo cargar el archivo de audio.',
+      );
+      setIsPlaying(false);
+    };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
     audio.addEventListener('seeking', onTimeUpdate);
@@ -369,6 +485,7 @@ export function useAudioPlayer() {
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('play', onPlay);
     audio.addEventListener('pause', onPause);
+    audio.addEventListener('error', onError);
 
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
@@ -378,6 +495,7 @@ export function useAudioPlayer() {
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('play', onPlay);
       audio.removeEventListener('pause', onPause);
+      audio.removeEventListener('error', onError);
     };
   }, [loadTrack]);
 
@@ -390,16 +508,12 @@ export function useAudioPlayer() {
         URL.revokeObjectURL(url);
       }
       objectUrlsRef.current.clear();
-      resolvedOfflineUrlsRef.current.clear();
     };
-  }, []);
-
-  const toggleOffline = useCallback(() => {
-    setIsOffline((prev) => !prev);
   }, []);
 
   return {
     tracks,
+    playlists,
     currentIndex,
     isPlaying,
     isShuffle,
@@ -410,9 +524,15 @@ export function useAudioPlayer() {
     duration,
     libraryReady,
     storageError,
-    isOffline,
+    playbackError,
     addFiles,
     playTrack,
+    playPlaylist,
+    toggleFavorite,
+    createPlaylist,
+    removePlaylist,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
     togglePlay,
     next,
     prev,
@@ -422,7 +542,6 @@ export function useAudioPlayer() {
     toggleShuffle,
     cycleRepeat,
     removeTrack,
-    toggleOffline,
     formatTime,
   };
 }

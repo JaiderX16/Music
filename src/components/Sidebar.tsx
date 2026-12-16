@@ -1,4 +1,4 @@
-import { Disc3, ListMusic, Mic, Moon, Music, Plus, Sun, Wifi, WifiOff } from 'lucide-react';
+import { Disc3, Heart, ListMusic, Mic, Moon, Music, PanelLeftClose, PanelLeftOpen, Plus, Sun } from 'lucide-react';
 import {
   Button,
   Sidebar as GlisseSidebar,
@@ -8,14 +8,16 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarTrigger,
+  useSidebar,
 } from 'glisse';
 import type { LibraryFilter } from '../types';
 
 export const LIBRARY_FILTERS: { key: LibraryFilter; label: string; icon: typeof Music }[] = [
   { key: 'playlists', label: 'Playlists', icon: ListMusic },
+  { key: 'favorites', label: 'Favoritos', icon: Heart },
   { key: 'artists', label: 'Artistas', icon: Mic },
   { key: 'albums', label: 'Álbumes', icon: Disc3 },
   { key: 'songs', label: 'Canciones', icon: Music },
@@ -24,16 +26,15 @@ export const LIBRARY_FILTERS: { key: LibraryFilter; label: string; icon: typeof 
 interface SidebarProps {
   filter: LibraryFilter;
   onFilterChange: (filter: LibraryFilter) => void;
-  counts: Record<LibraryFilter, number>;
   onAddRequest: () => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
-  isOffline: boolean;
-  onToggleOffline: () => void;
   libraryReady: boolean;
 }
 
-export function Sidebar({ filter, onFilterChange, counts, onAddRequest, theme, onToggleTheme, isOffline, onToggleOffline, libraryReady }: SidebarProps) {
+export function Sidebar({ filter, onFilterChange, onAddRequest, theme, onToggleTheme, libraryReady }: SidebarProps) {
+  const { open } = useSidebar();
+
   return (
     <GlisseSidebar
       aria-label="Biblioteca"
@@ -45,14 +46,16 @@ export function Sidebar({ filter, onFilterChange, counts, onAddRequest, theme, o
     >
       <SidebarHeader>
         <div className="flex w-full items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <img src="/music-logo.png" alt="" className="h-8 w-8 shrink-0 rounded-xl object-cover" />
+          <div className="min-w-0">
             <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-900 dark:text-white">Biblioteca</h2>
           </div>
           <div className="flex items-center gap-2">
             <Button icon={<Plus size={16} />} aria-label="Agregar canciones" onClick={onAddRequest} disabled={!libraryReady} variant="glass" size="lg" />
             <Button icon={theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />} aria-label="Cambiar tema" onClick={onToggleTheme} variant="glass" size="lg" />
-            <Button icon={isOffline ? <WifiOff size={16} /> : <Wifi size={16} />} aria-label="Modo sin conexión" aria-pressed={isOffline} onClick={onToggleOffline} variant="glass" size="lg" />
+            <SidebarTrigger
+              icon={open ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+              aria-label={open ? 'Ocultar barra lateral' : 'Mostrar barra lateral'}
+            />
           </div>
         </div>
       </SidebarHeader>
@@ -67,7 +70,6 @@ export function Sidebar({ filter, onFilterChange, counts, onAddRequest, theme, o
                     <Icon size={20} />
                     <span>{label}</span>
                   </SidebarMenuButton>
-                  <SidebarMenuBadge>{counts[key]}</SidebarMenuBadge>
                 </SidebarMenuItem>
               ))}
             </SidebarMenu>
