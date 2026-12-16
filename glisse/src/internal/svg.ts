@@ -8,6 +8,20 @@ export function svg(name: string, attributes: Record<string, string | number>): 
   return element;
 }
 
+/**
+ * Once a cache of filters by size passes 32 (a glass resized over and over),
+ * drops the entries whose filter no element still uses, and their filters.
+ */
+export function pruneFilters<T>(cache: Map<string, T>, idOf: (entry: T) => string): void {
+  if (cache.size <= 32) return;
+  for (const [key, entry] of cache) {
+    const id = idOf(entry);
+    if (document.querySelector(`[style*='#${id}"']`)) continue;
+    document.getElementById(id)?.remove();
+    cache.delete(key);
+  }
+}
+
 /** The page's one hidden `<defs>`, where every filter lives. */
 export function container(): SVGDefsElement {
   if (defs?.isConnected) return defs;

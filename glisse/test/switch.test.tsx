@@ -198,3 +198,26 @@ test("a switch alike but for its theme rehearses for itself", async () => {
   expect(copied.size).toBe(2);
   vi.useRealTimers();
 });
+
+test("a tapped switch's thumb glides over lifted, and drops on arrival", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+  render(<Switch aria-label="Wi-Fi" />);
+  const toggle = screen.getByRole("switch", { name: "Wi-Fi" });
+  vi.spyOn(toggle, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 60, 30));
+  const frame = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  const lift = () => parseFloat(toggle.style.getPropertyValue("--lg-lift") || "0");
+  const pointer = { pointerId: 1, isPrimary: true, button: 0, clientX: 10, clientY: 15 };
+  fireEvent.pointerDown(toggle, pointer);
+  for (let i = 0; i < 30; i++) await frame();
+  fireEvent.pointerUp(toggle, pointer);
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  // Still held up, fully grown, halfway over.
+  const thumb = toggle.querySelector<HTMLElement>(".lg-switch-thumb")!;
+  const x = () => parseFloat(/translate\(([-\d.]+)px/.exec(thumb.style.transform)?.[1] ?? "0");
+  for (let i = 0; i < 200 && x() < 11; i++) await frame();
+  expect(x()).toBeGreaterThanOrEqual(11);
+  expect(lift()).toBeGreaterThan(0.9);
+  for (let i = 0; i < 400 && lift() > 0; i++) await frame();
+  expect(lift()).toBe(0);
+}, 15000);

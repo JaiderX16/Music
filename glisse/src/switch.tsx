@@ -26,6 +26,13 @@ export interface SwitchProps
 // How far the thumb travels across the track: 57.9 of the 160 it's drawn at, at the scale it's shown at (see
 // --lg-scale in styles.css), which makes the switch a whole 26px high and its thumb sit level in it.
 const TRAVEL = 57.9 * (26 / 67);
+// Springs as stiffness and damping: the tab bar's (see segments.tsx) at 1.75
+// times its speed, as the switch is smaller and its short travel would read as
+// slow (stiffness by 1.75², damping by 1.75: the same feel, quicker). Under a
+// drag the thumb follows the finger stiffly.
+const SLIDE = [596.9, 43.9] as const;
+const FOLLOW = [1000, 80] as const;
+const LIFT = [517.6, 41.8] as const;
 const unit = (value: number) => Math.min(1, Math.max(0, value));
 
 // Lifted, the thumb is a lens. As in Aave's switch, it shows the track drawn
@@ -143,14 +150,21 @@ export const Switch: ForwardRefExoticComponent<SwitchProps & RefAttributes<HTMLB
     };
 
     const initial = latest.current.checked ? 1 : 0;
-    const position = createSpring(initial, 1000, 80, (value) => {
+    // Where a tapped thumb is gliding to: it stays lifted, grown as when held,
+    // until it nears the other end.
+    let glide: number | null = null;
+    const position = createSpring(initial, ...SLIDE, (value) => {
       x = value * latest.current.travel;
+      if (glide !== null && Math.abs(value - glide) < 0.25) {
+        glide = null;
+        lift.set(0);
+      }
       paint();
     });
-    const color = createSpring(initial, 1000, 80, (value) => {
+    const color = createSpring(initial, ...SLIDE, (value) => {
       for (const fill of fills) fill.style.opacity = String(unit(value));
     });
-    const lift = createSpring(0, 2000, 80, (value) => {
+    const lift = createSpring(0, ...LIFT, (value) => {
       scale = 0.65 + 0.25 * value;
       face.style.opacity = String(1 - 0.85 * unit(value));
       el.style.setProperty("--lg-lift", String(unit(value)));
@@ -173,6 +187,7 @@ export const Switch: ForwardRefExoticComponent<SwitchProps & RefAttributes<HTMLB
       : (rehearsal.current = rehearse(el, () => latest.current.travel, busy));
 
     const sync = () => {
+      position.tune(...SLIDE);
       position.set(latest.current.checked ? 1 : 0);
       color.set(latest.current.checked ? 1 : 0);
     };
@@ -180,9 +195,12 @@ export const Switch: ForwardRefExoticComponent<SwitchProps & RefAttributes<HTMLB
     const settle = (next?: boolean) => {
       const old = gesture;
       gesture = null;
-      lift.set(0);
       if (old && el.hasPointerCapture(old.id)) el.releasePointerCapture(old.id);
-      if (next === undefined || next === latest.current.checked) return sync();
+      if (next === undefined || next === latest.current.checked) {
+        lift.set(0);
+        return sync();
+      }
+      glide = next ? 1 : 0;
       latest.current.setChecked(next);
       requestAnimationFrame(sync);
     };
@@ -219,6 +237,8 @@ export const Switch: ForwardRefExoticComponent<SwitchProps & RefAttributes<HTMLB
       }
       if (!gesture.moved && Math.abs(dx) < 4) return;
       gesture.moved = true;
+      glide = null;
+      position.tune(...FOLLOW);
       const value = gesture.from + dx / latest.current.travel;
       const overshoot = value < 0 ? value : value > 1 ? value - 1 : 0;
       position.set(unit(value) + overshoot / 22);

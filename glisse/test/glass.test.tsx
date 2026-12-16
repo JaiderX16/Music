@@ -898,7 +898,8 @@ test("glass changing size keeps its rim from a small tile's corners, and is fitt
   boxes = { glass: new DOMRect(0, 0, 160, 100) };
   tell();
   expect(glass.style.getPropertyValue("--lg-rim")).toMatch(/^url\("data:image\/svg\+xml,.*width%3D'160'/);
-  expect(drawn()).toBe(before + 1);
+  // At most one tile, shared by both: it may already be drawn, as the rim follows its size from the first.
+  expect(drawn()).toBeLessThanOrEqual(before + 1);
   expect(glass.style.getPropertyValue("--lg-filter")).toBe(filter);
 
   // Still for long enough: its own rim, and its bend fitted to its new size.

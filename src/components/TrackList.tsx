@@ -163,7 +163,10 @@ export function TrackList({
       )}
       {mobileLayout && (
         <header className="mb-5 flex items-center justify-between md:hidden">
-          <h1 className="text-4xl font-bold tracking-tight text-neutral-950 dark:text-white">Biblioteca</h1>
+          <div className="flex min-w-0 items-center gap-3">
+            <img src="/music-logo.png" alt="" className="h-10 w-10 shrink-0 rounded-xl object-cover" />
+            <h1 className="text-4xl font-bold tracking-tight text-neutral-950 dark:text-white">Biblioteca</h1>
+          </div>
           <div className="flex items-center gap-1">
             <Button icon={<Plus size={19} />} aria-label="Agregar canciones" onClick={onAddRequest} disabled={!libraryReady} variant="glass" size="lg" />
             <Button icon={theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />} aria-label="Cambiar tema" onClick={onToggleTheme} variant="glass" size="lg" />

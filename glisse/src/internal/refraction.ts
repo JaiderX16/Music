@@ -19,7 +19,7 @@ import {
 } from "./lens";
 import { createDrawnLens, drawsLens } from "./drawn";
 import { createOpticLens, drawsWhole } from "./optics";
-import { container, svg } from "./svg";
+import { container, pruneFilters, svg } from "./svg";
 
 // Glass bends what's behind it as light does through a rounded bezel (see
 // lens.ts): straight in from its rim, most at the very edge, through a band
@@ -194,6 +194,7 @@ function rimPicture(shape: Shape, shine: number, edge: Colour | null, density: n
   const key = [shape.width, shape.height, shape.radius, shape.exponent ?? 2, shine, edge ?? "along", density].join("|");
   let url = rims.get(key);
   if (!url) {
+    if (rims.size > 32) rims.clear();
     const { columns, rows, data } = edge ? rimMap(shape, shine, density, edge) : alongRimMap(shape, shine, density);
     const canvas = document.createElement("canvas");
     canvas.width = columns;
@@ -414,6 +415,10 @@ function refitting(element: HTMLElement, fit: () => void, properties: string[], 
   };
   const observer = new ResizeObserver(() => {
     sized?.();
+    // Its rim keeps to its shape before it's fitted too: one painted for its
+    // first size and stretched over the next (a menu's trigger-sized circle
+    // over its card) shows as another shape, an oval, until the page is idle.
+    if (!fitted) resized?.();
     // Drawn glass already waiting keeps its turn: put off at each new size, a
     // card's wouldn't be drawn until it had opened, where idle time is only a wait.
     if (!fitted && seen && !patient) return;
@@ -1055,6 +1060,7 @@ interface Selection {
 }
 
 const selections = new Map<string, Selection>();
+let selectionCount = 0;
 
 function profile(bezel: number, thickness: number): { samples: Float32Array; maximum: number } {
   const samples = new Float32Array(128);
@@ -1155,8 +1161,9 @@ function selectionLens(shape: Shape): Selection {
   const cached = selections.get(key);
   if (cached) return cached;
 
+  pruneFilters(selections, (each) => each.filter.slice(6, -2));
   const { displacement, highlight, brightHighlight, scale } = selectionMaps(shape);
-  const id = `glisse-selection-${selections.size}`;
+  const id = `glisse-selection-${selectionCount++}`;
   const box = { x: 0, y: 0, width, height };
   const filter = svg("filter", {
     id,

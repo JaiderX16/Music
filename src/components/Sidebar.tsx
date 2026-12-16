@@ -44,9 +44,12 @@ export function Sidebar({ filter, onFilterChange, counts, onAddRequest, theme, o
       }}
     >
       <SidebarHeader>
-        <div className="flex items-center justify-between rounded-[30px] bg-black/[0.04] p-2 dark:bg-black/[0.20]">
-          <h2 className="pl-3 text-sm font-semibold uppercase tracking-wider text-neutral-900 dark:text-white">Biblioteca</h2>
-          <div className="flex items-center gap-2 pr-2">
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <img src="/music-logo.png" alt="" className="h-8 w-8 shrink-0 rounded-xl object-cover" />
+            <h2 className="text-sm font-semibold uppercase tracking-wider text-neutral-900 dark:text-white">Biblioteca</h2>
+          </div>
+          <div className="flex items-center gap-2">
             <Button icon={<Plus size={16} />} aria-label="Agregar canciones" onClick={onAddRequest} disabled={!libraryReady} variant="glass" size="lg" />
             <Button icon={theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />} aria-label="Cambiar tema" onClick={onToggleTheme} variant="glass" size="lg" />
             <Button icon={isOffline ? <WifiOff size={16} /> : <Wifi size={16} />} aria-label="Modo sin conexión" aria-pressed={isOffline} onClick={onToggleOffline} variant="glass" size="lg" />

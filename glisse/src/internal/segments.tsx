@@ -64,10 +64,15 @@ interface Controller {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
-const REST = [1024, 58.9, 676, 47.8] as const;
+// Slide then lift, as stiffness and damping. The slide is SwiftUI's
+// spring(response: 0.45, dampingFraction: 0.9): a tapped choice glides over
+// and settles without a bounce. The lift, the lens growing and shrinking back,
+// runs at half its old speed (stiffness a quarter, damping a half: the same
+// feel, slower), so its swell reads clearly.
+const REST = [194.9, 25.1, 169, 23.9] as const;
 // How far the lens lifts before it drops under the labels on a light page.
 const UNDER = 0.5;
-const DRAG = [2500, 94, 576, 44.2] as const;
+const DRAG = [2500, 94, 144, 22.1] as const;
 
 // Lifted, the selection is a lens over the labels, bending them at its rim
 // as iOS 26.1's tab bar lens does, measured at 3x through gradient and dot
@@ -143,7 +148,9 @@ function attach(
   const measure = () => {
     const style = getComputedStyle(bar);
     padding = parseFloat(style.paddingLeft) || 0;
-    slot = (bar.clientWidth - padding - (parseFloat(style.paddingRight) || 0)) / tabs.length;
+    // A tab's own width, not the bar's share: a bar stretched by its parent
+    // (a grid, width: 100%) keeps its tabs at --lg-tab-width.
+    slot = tabs[0]?.offsetWidth || (bar.clientWidth - padding - (parseFloat(style.paddingRight) || 0)) / tabs.length;
     inset = parseFloat(style.getPropertyValue("--lg-thumb-inset")) || 0;
     width = slot - 2 * inset;
     height = lens.offsetHeight;
@@ -184,8 +191,18 @@ function attach(
     backdrop?.update(under);
   };
 
+  // Where a tap's glide is headed: on the way the selection is lifted, grown
+  // as when held, and it drops once it nears its tab.
+  let glide: number | null = null;
+  // A drag already holds the lens over its tab: its release settles in place.
+  let dragged = false;
   const x = createSpring(0, REST[0], REST[1], (value) => {
     state.x = value;
+    if (glide !== null && Math.abs(value - glide) < slot * 0.25) {
+      glide = null;
+      delete bar.dataset.lifted;
+      lift.set(0);
+    }
     paint();
   });
   const lift = createSpring(0, REST[2], REST[3], (value) => {
@@ -194,7 +211,12 @@ function attach(
   });
 
   const move = (target: number, lifted: boolean, instant = false) => {
-    const [slideStiffness, slideDamping, liftStiffness, liftDamping] = gesture ? DRAG : REST;
+    // Only a drag follows the finger stiffly; a tap glides to its tab, as
+    // fast as --lg-tab-speed says (1 as is, 2 twice as fast). Stiffness
+    // grows with its square and damping with it, so the feel stays the same.
+    const speed = gesture?.moved ? 1 : clamp(parseFloat(getComputedStyle(bar).getPropertyValue("--lg-tab-speed")) || 1, 0.1, 10);
+    const [slideStiffness, slideDamping] = gesture?.moved ? DRAG : [REST[0] * speed * speed, REST[1] * speed];
+    const [, , liftStiffness, liftDamping] = gesture ? DRAG : REST;
     x.tune(slideStiffness, slideDamping);
     lift.tune(liftStiffness, liftDamping);
     x.set(target, instant);
@@ -209,7 +231,17 @@ function attach(
     const show = active >= 0;
     if (show) delete bar.dataset.hidden;
     else bar.dataset.hidden = "";
-    if (show) move(active * slot, false, instant || !shown);
+    if (show) {
+      const target = active * slot;
+      const jump = instant || !shown;
+      glide = !jump && !dragged && Math.abs(state.x - target) > slot * 0.25 ? target : null;
+      dragged = false;
+      if (glide !== null) {
+        bar.dataset.lifted = "";
+        bar.dataset.refracting = "";
+      } else delete bar.dataset.lifted;
+      move(target, glide !== null, jump);
+    }
     shown = show;
   };
 
@@ -249,6 +281,7 @@ function attach(
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     cancelAnimationFrame(settleFrame);
     settleFrame = 0;
+    glide = null;
     fit();
     const box = bar.getBoundingClientRect();
     gesture = {
@@ -287,6 +320,7 @@ function attach(
     if (event.type === "lostpointercapture" && event.target !== bar) return;
     const index = Math.round(position(event) / slot);
     const { moved, box } = release()!;
+    dragged = moved;
     // A drag selects wherever it leaves the lens, even released off the bar.
     // A tap only counts if it ends on the bar, as with a button.
     const near = event.clientY >= box.top - 24 && event.clientY <= box.bottom + 24;

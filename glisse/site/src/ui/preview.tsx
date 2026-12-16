@@ -54,6 +54,10 @@ export function Preview({
   const [scene, setScene] = useState<Scene>(scenes.includes(initial) ? initial : "plain");
   const shown = useShown(scene);
   const [tab, setTab] = useState<"preview" | "code">("preview");
+  // Both stay mounted once shown, and only hide: remounting the live example
+  // (its backdrop, lenses and filters) as the selection glides back stutters it.
+  const [codeShown, setCodeShown] = useState(false);
+  const hidden = tab === "preview" ? undefined : "none";
   return (
     <figure className="preview">
       <div className="preview-bar">
@@ -65,7 +69,10 @@ export function Preview({
             { value: "code", label: "Code" },
           ]}
           value={tab}
-          onValueChange={(next) => setTab(next as "preview" | "code")}
+          onValueChange={(next) => {
+            if (next === "code") setCodeShown(true);
+            setTab(next as "preview" | "code");
+          }}
         />
         {tab === "preview" && !bleed && scenes.length > 1 && (
           <div className="swatches" role="group" aria-label="Backdrop" onPointerEnter={loadWallpapers} onFocus={loadWallpapers}>
@@ -83,18 +90,17 @@ export function Preview({
           </div>
         )}
       </div>
-      {tab === "preview" && bleed ? (
-        <div className="preview-stage preview-window" style={{ height }}>
+      {bleed ? (
+        <div className="preview-stage preview-window" style={{ height, display: hidden }}>
           {children}
         </div>
-      ) : tab === "preview" ? (
-        <div className="preview-stage" style={{ height }} data-theme={shown === "plain" ? undefined : "dark"}>
+      ) : (
+        <div className="preview-stage" style={{ height, display: hidden }} data-theme={shown === "plain" ? undefined : "dark"}>
           <Backdrop scene={shown} />
           <div className="preview-content">{children}</div>
         </div>
-      ) : (
-        <Code>{code}</Code>
       )}
+      {codeShown && <div hidden={tab !== "code"}><Code>{code}</Code></div>}
     </figure>
   );
 }

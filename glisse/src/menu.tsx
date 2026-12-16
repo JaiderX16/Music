@@ -12,21 +12,25 @@ import {
 import { Button } from "./button";
 import { cx } from "./internal/cx";
 import { quiet, unseen } from "./internal/lens";
-import { listen, plateOf, Rows, Surface, type MenuEntry, type MenuItem } from "./internal/menu-rows";
+import { listen, plateOf, Rows, Surface, type Highlight, type MenuEntry, type MenuItem } from "./internal/menu-rows";
 import { kindOf, rehearsing } from "./internal/refraction";
 import { createSpring, type Spring } from "./internal/spring";
 
 export type { MenuEntry, MenuItem };
 
-export interface MenuProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
-  items: MenuEntry[];
-  /** Names the trigger and the menu for assistive technology. */
-  "aria-label": string;
-  /** The trigger's icon. Defaults to an ellipsis. */
-  icon?: ReactNode;
-  /** The trigger edge the menu lines up with as it opens across it: its end is the right edge, and the left where text runs right to left. */
-  align?: "start" | "end";
-}
+type MenuContent =
+  | { items: MenuEntry[]; children?: never }
+  | { items?: never; children: ReactNode };
+
+export type MenuProps = Omit<HTMLAttributes<HTMLDivElement>, "children"> &
+  MenuContent & {
+    /** Names the trigger and the menu for assistive technology. */
+    "aria-label": string;
+    /** The trigger's icon. Defaults to an ellipsis. */
+    icon?: ReactNode;
+    /** The trigger edge the menu lines up with as it opens across it: its end is the right edge, and the left where text runs right to left. */
+    align?: "start" | "end";
+  };
 
 // Ahead of its first opening the card is there for a few frames, too faint to
 // see and out of reach: see the effect that sets it.
@@ -60,7 +64,12 @@ const ellipsis = (
 export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivElement>> = /* @__PURE__ */ forwardRef<
   HTMLDivElement,
   MenuProps
->(function Menu({ items, "aria-label": label, icon = ellipsis, align = "end", className, ...props }, ref) {
+>(function Menu({ items, children, "aria-label": label, icon = ellipsis, align = "end", className, ...props }, ref) {
+  const customContent = items === undefined;
+  const entries = items ?? [];
+  if (customContent === (children === undefined)) {
+    throw new Error("Menu requires either items or custom children, but not both.");
+  }
   const [phase, setPhase] = useState<Phase>("closed");
   const triggerRef = useRef<HTMLButtonElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -69,13 +78,13 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
   const contentRef = useRef<HTMLDivElement>(null);
   const plateRef = useRef<HTMLSpanElement>(null);
   const morphRef = useRef<Spring | null>(null);
-  const latest = useRef(items);
+  const latest = useRef({ items: entries, customContent });
   const mounted = phase !== "closed";
   const ahead = phase === "ahead";
 
   useEffect(() => {
-    latest.current = items;
-  });
+    latest.current = { items: items ?? [], customContent };
+  }, [items, customContent]);
 
   // A browser readies what the opening card is drawn with only as it's first
   // drawn, which holds the first opening up by several frames. So while the
@@ -98,7 +107,8 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
           setPhase("ahead");
         },
         () => setPhase((now) => (now === "ahead" ? "closed" : now)),
-        () => `menu|${latest.current.length}|${kindOf(triggerRef.current!)}`,
+        () =>
+          `menu|${latest.current.customContent ? "content" : latest.current.items.length}|${kindOf(triggerRef.current!)}`,
         triggerRef.current,
       ),
     [],
@@ -209,7 +219,7 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
     };
     shape.paint();
 
-    const highlight = plateOf(card, plate);
+    const highlight: Highlight = customContent ? () => {} : plateOf(card, plate);
 
     if (ahead) {
       // A step further open each frame, however long the frame takes, so
@@ -234,21 +244,39 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
     }
     morphRef.current = morph;
     morph.set(1);
-    card.querySelector<HTMLButtonElement>(".lg-menu-item:not(:disabled)")?.focus({ preventScroll: true });
-
     const close = (restoreFocus = true) => {
       setPhase("leaving");
       if (restoreFocus) triggerRef.current?.focus({ preventScroll: true });
     };
-    const unlisten = listen(card, highlight, {
-      choose(index) {
-        const item = latest.current[index];
-        if (!item || item === "separator") return;
-        close();
-        item.onSelect?.();
-      },
-      close,
-    });
+    let unlisten: () => void;
+    if (customContent) {
+      const focusable = card.querySelector<HTMLElement>(
+        'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      focusable?.focus({ preventScroll: true });
+      const key = (event: KeyboardEvent) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (event.key === "Tab") {
+          close(false);
+        }
+      };
+      card.addEventListener("keydown", key);
+      unlisten = () => card.removeEventListener("keydown", key);
+    } else {
+      card.querySelector<HTMLButtonElement>(".lg-menu-item:not(:disabled)")?.focus({ preventScroll: true });
+      unlisten = listen(card, highlight, {
+        choose(index) {
+          const item = latest.current.items[index];
+          if (!item || item === "separator") return;
+          close();
+          item.onSelect?.();
+        },
+        close,
+      });
+    }
 
     const outside = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -262,7 +290,7 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
       trigger.style.opacity = "";
       document.removeEventListener("pointerdown", outside, true);
     };
-  }, [mounted, ahead]);
+  }, [mounted, ahead, customContent]);
 
   const open = phase === "open";
 
@@ -272,27 +300,28 @@ export const Menu: ForwardRefExoticComponent<MenuProps & RefAttributes<HTMLDivEl
         ref={triggerRef}
         icon={icon}
         aria-label={label}
-        aria-haspopup="menu"
+        aria-haspopup={customContent ? "dialog" : "menu"}
         aria-expanded={open}
         onClick={() => setPhase(open ? "leaving" : "open")}
       />
       {mounted ? (
         <div
           ref={cardRef}
-          role="menu"
+          role={customContent ? "dialog" : "menu"}
           aria-label={label}
           aria-hidden={ahead || undefined}
           className="lg-menu-card"
           data-phase={phase}
           data-lg-extent=""
           data-align={align}
+          data-custom-content={customContent ? "" : undefined}
         >
           <Surface at={surfaceRef} />
           <span ref={glyphRef} className="lg-menu-glyph" aria-hidden>
             {icon}
           </span>
           <div ref={contentRef} role="none" className="lg-menu-content">
-            <Rows items={items} plate={plateRef} />
+            {customContent ? children : <Rows items={entries} plate={plateRef} />}
           </div>
         </div>
       ) : null}

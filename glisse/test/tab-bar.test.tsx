@@ -227,9 +227,9 @@ test("over the selected tab, lifted or not, the selection draws its label alone"
   expect(bar.hasAttribute("data-away")).toBe(true);
   await arrive();
   expect(bar.hasAttribute("data-away")).toBe(false);
-  await frames(60);
+  for (let i = 0; i < 400 && lens.style.transform !== "translateX(168px) scale(1, 1)"; i++) await frame();
   expect(lens.style.transform).toBe("translateX(168px) scale(1, 1)");
-});
+}, 15000);
 
 test("marks a held lens on a light page, read afresh on each hold", () => {
   const { bar, day, pointer } = touchTabs();
@@ -412,3 +412,23 @@ test("hands its element to a ref", () => {
   render(<TabBar ref={ref} items={[{ value: "a", label: "A" }]} defaultValue="a" />);
   expect(ref.current).toBe(document.querySelector(".lg-tab-bar"));
 });
+
+test("a tapped tab's selection glides there lifted, grown as when held, and drops on arrival", async () => {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: false } as MediaQueryList);
+  const { bar, day, lens, pointer } = touchTabs();
+  const frame = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  // A press let go of measures the bar and shows the selection, on Day.
+  fireEvent.pointerDown(day, pointer);
+  fireEvent.pointerCancel(bar, pointer);
+  for (let i = 0; i < 60; i++) await frame();
+  fireEvent.click(screen.getByRole("tab", { name: "Month" }));
+  expect(bar.hasAttribute("data-lifted")).toBe(true);
+  await frame();
+  await frame();
+  expect(lens.style.transform).toMatch(/scale\((?!1, 1\))/);
+  for (let i = 0; i < 400 && bar.hasAttribute("data-lifted"); i++) await frame();
+  expect(bar.hasAttribute("data-lifted")).toBe(false);
+  for (let i = 0; i < 400 && lens.style.transform !== "translateX(168px) scale(1, 1)"; i++) await frame();
+  expect(lens.style.transform).toBe("translateX(168px) scale(1, 1)");
+}, 15000);

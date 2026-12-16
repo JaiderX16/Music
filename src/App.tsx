@@ -196,6 +196,7 @@ export default function App() {
         isPlaying={isPlaying}
         currentTime={currentTime}
         duration={duration}
+        volume={volume}
         muted={muted}
         shuffle={isShuffle}
         repeatMode={repeatMode}
@@ -205,7 +206,7 @@ export default function App() {
         onToggleShuffle={toggleShuffle}
         onCycleRepeat={cycleRepeat}
         onSeek={seek}
-        onToggleMute={toggleMute}
+        onVolumeChange={setVolume}
       />
 
       <input

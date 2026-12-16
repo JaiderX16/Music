@@ -38,7 +38,7 @@ function kept(lens: HTMLElement, to: Place, now: Place): Place {
 }
 
 /** A lens: `Glass` set to bend all the way to its middle. Each of these is one of its custom properties. */
-export default function Example({ size = 150, depth = 0.55, bend = 1.7, dispersion = 1.4, zoom = 1.29, blur = 0 }) {
+export default function Example({ size = 150, depth = 0.55, bend = 1.7, dispersion = 1.4, zoom = 1, blur = 0 }) {
   const [held, setHeld] = useState(false);
   const [at, setAt] = useState({ x: 0, y: 0 });
   const grab = useRef({ x: 0, y: 0 });

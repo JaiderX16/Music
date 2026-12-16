@@ -44,6 +44,28 @@ test("closes on Escape and returns focus to the trigger", async () => {
   vi.useRealTimers();
 });
 
+test("opens custom content as a dialog and returns focus after Escape", async () => {
+  vi.useFakeTimers();
+  render(
+    <Menu aria-label="Options">
+      <input type="range" aria-label="Volume" />
+    </Menu>,
+  );
+  open();
+
+  const slider = screen.getByRole("slider", { name: "Volume" });
+  expect(screen.getByRole("dialog", { name: "Options" })).toBeTruthy();
+  expect(screen.queryByRole("menuitem")).toBeNull();
+  expect(screen.getByRole("button", { name: "Options" }).getAttribute("aria-haspopup")).toBe("dialog");
+  expect(document.activeElement).toBe(slider);
+
+  fireEvent.keyDown(slider, { key: "Escape" });
+  await act(() => vi.runAllTimersAsync());
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Options" }));
+  vi.useRealTimers();
+});
+
 test("skips disabled items with the arrow keys", () => {
   render(<Menu aria-label="Options" items={[{ label: "Pin" }, { label: "Rename", disabled: true }, { label: "Delete" }]} />);
   open();

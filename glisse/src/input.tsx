@@ -22,7 +22,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   trailing?: ReactNode;
   /** Whether it has a button that clears it, once it has text. A search field does unless this is `false`. */
   clearable?: boolean;
-  /** Its height: `sm` 28, `md` 32 or `lg` 40 px. With none, its own, or the `size` of the Modal it's in. */
+  /** Its height: `sm` 28, `md` 32 or `lg` 44 px. With none, its own, or the `size` of the Modal it's in. */
   size?: "sm" | "md" | "lg";
 }
 

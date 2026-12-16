@@ -16,7 +16,7 @@ const TABS: TabBarItem[] = [
 
 export function MobileNavigation({ active, onChange }: MobileNavigationProps) {
   return (
-    <nav className="ignore-capture fixed bottom-[max(12px,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 md:hidden" aria-label="Navegación principal">
+    <nav className="ignore-capture fixed bottom-[max(22px,env(safe-area-inset-bottom))] left-1/2 z-40 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 items-center gap-2 md:hidden" aria-label="Navegación principal">
       <TabBar
         items={TABS}
         value={active === 'search' ? null : active}

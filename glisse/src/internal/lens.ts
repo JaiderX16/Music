@@ -1,5 +1,5 @@
 import { springing, within } from "./spring";
-import { container, svg } from "./svg";
+import { container, pruneFilters, svg } from "./svg";
 
 // A lens is glass over content of its own, like a switch's thumb over its
 // track, or a panel over the content marked as its backdrop. As in Aave's web
@@ -495,6 +495,7 @@ function encode(key: string, draw: () => LensMap): Encoded | null {
   const cached = encoded.get(key);
   if (cached) return cached;
   const map = draw();
+  if (encoded.size > 32) encoded.clear();
   const canvas = document.createElement("canvas");
   canvas.width = map.columns;
   canvas.height = map.rows;
@@ -1351,9 +1352,10 @@ export function fitBackdropLens(glass: HTMLElement, options: LensOptions, sized:
   const id = `${key}|${reach}|${dispersion}`;
   let name = backdrops.get(id);
   if (!name) {
+    pruneFilters(backdrops, (each) => each);
     const built = graph([{ maps, shine }], false, false);
     place(built, [{ x: 0, y: 0, width, height, reach, dispersion, blur: 0 }], width, height, false);
-    name = `glisse-backdrop-${backdrops.size}`;
+    name = `glisse-backdrop-${made++}`;
     built.filter.id = name;
     container().append(built.filter);
     backdrops.set(id, name);

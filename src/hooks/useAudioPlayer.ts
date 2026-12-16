@@ -166,8 +166,10 @@ export function useAudioPlayer() {
       const requestId = ++loadRequestRef.current;
       const src = await resolveOfflineSrc(track.src);
       if (requestId !== loadRequestRef.current) return;
-      audio.src = src;
-      audio.load();
+      if (audio.src !== new URL(src, window.location.href).href) {
+        audio.src = src;
+        audio.load();
+      }
       audio.play().then(() => {
         if (requestId === loadRequestRef.current) setIsPlaying(true);
       }).catch(() => {});
@@ -201,8 +203,10 @@ export function useAudioPlayer() {
 
   const seek = useCallback((percent: number) => {
     const audio = audioElement;
-    if (!Number.isFinite(audio.duration)) return;
-    audio.currentTime = (percent / 100) * audio.duration;
+    if (!Number.isFinite(audio.duration) || !Number.isFinite(percent)) return;
+    const position = (Math.min(100, Math.max(0, percent)) / 100) * audio.duration;
+    audio.currentTime = position;
+    setCurrentTime(audio.currentTime);
   }, []);
 
   const setVolume = useCallback((v: number) => {
@@ -359,6 +363,8 @@ export function useAudioPlayer() {
     const onPause = () => setIsPlaying(false);
 
     audio.addEventListener('timeupdate', onTimeUpdate);
+    audio.addEventListener('seeking', onTimeUpdate);
+    audio.addEventListener('seeked', onTimeUpdate);
     audio.addEventListener('loadedmetadata', onLoadedMetadata);
     audio.addEventListener('ended', onEnded);
     audio.addEventListener('play', onPlay);
@@ -366,6 +372,8 @@ export function useAudioPlayer() {
 
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
+      audio.removeEventListener('seeking', onTimeUpdate);
+      audio.removeEventListener('seeked', onTimeUpdate);
       audio.removeEventListener('loadedmetadata', onLoadedMetadata);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('play', onPlay);

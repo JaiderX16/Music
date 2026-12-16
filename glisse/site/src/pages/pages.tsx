@@ -1,5 +1,5 @@
 import { Slider } from "glisse";
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentType, type CSSProperties, type ReactNode } from "react";
 
 import Captioned from "../examples/backdrop";
 import Corners from "../examples/corners";
@@ -34,7 +34,7 @@ const LENS = [
   { name: "depth", label: "Depth", min: 0.05, max: 1, step: 0.01, from: 0.55, places: 2 },
   { name: "bend", label: "Bend", min: -1, max: 3, step: 0.05, from: 1.7, places: 2 },
   { name: "dispersion", label: "Dispersion", min: 0, max: 3, step: 0.05, from: 1.4, places: 2 },
-  { name: "zoom", label: "Zoom", min: 1, max: 2, step: 0.01, from: 1.29, places: 2 },
+  { name: "zoom", label: "Zoom", min: 1, max: 2, step: 0.01, from: 1, places: 2 },
   { name: "blur", label: "Frost", min: 0, max: 12, step: 0.5, from: 0, places: 1 },
 ] as const;
 type LensSettings = Record<(typeof LENS)[number]["name"], number>;
@@ -85,13 +85,32 @@ function CornersDemo() {
   );
 }
 
+/** The tab bar under a slider for how fast its selection glides to a tapped tab: --lg-tab-speed, 1 as it comes. */
+function TabBarDemo() {
+  const [speed, setSpeed] = useState(1);
+  return (
+    <div style={{ "--lg-tab-speed": speed } as CSSProperties}>
+      <div className="lens-settings" role="group" aria-label="Tab bar">
+        <div>
+          <span>
+            Speed
+            <output>{speed.toFixed(2)}×</output>
+          </span>
+          <Slider aria-label="Speed" min={0.25} max={2} step={0.05} value={speed} onValueChange={setSpeed} />
+        </div>
+      </div>
+      <Example name="tab-bar" scene="ventura" without={["sonoma", "ipad", "sky"]} height={300} />
+    </div>
+  );
+}
+
 function Introduction() {
   return (
     <Page
       title="Introduction"
       lead="Glisse is Apple's Liquid Glass for the web: React components whose glass bends, frosts and lights what's behind it, in Chrome and Safari."
     >
-      <Example name="tab-bar" scene="ventura" without={["sonoma", "ipad", "sky"]} height={300} />
+      <TabBarDemo />
       <LensDemo />
     </Page>
   );
@@ -395,7 +414,7 @@ const COMPONENTS: Record<string, Doc> = {
   },
   menu: {
     title: "Menu",
-    lead: "A button that opens a menu of actions, growing out of the button as it does on iOS.",
+    lead: "A button that opens a menu of actions or custom content, growing out of the button as it does on iOS.",
     usage: `import { Menu } from "glisse";\n\n<Menu aria-label="More" items={[{ label: "Rename" }]} />`,
     examples: [
       { name: "menu", height: 360 },
@@ -407,7 +426,8 @@ const COMPONENTS: Record<string, Doc> = {
       },
     ],
     props: [
-      { name: "items", type: `(MenuItem | "separator")[]`, description: "The actions: a label, and optionally an icon, onSelect, destructive and disabled." },
+      { name: "items", type: `(MenuItem | "separator")[]`, description: "The actions: a label, and optionally an icon, onSelect, destructive and disabled. Use instead of children." },
+      { name: "children", type: "ReactNode", description: "Custom interactive content shown in place of action rows. Use instead of items." },
       { name: "aria-label", type: "string", description: "Names the trigger and the menu." },
       { name: "icon", type: "ReactNode", description: "The trigger's icon. An ellipsis by default." },
       { name: "align", type: `"start" | "end"`, default: `"end"`, description: "The edge of the trigger the menu lines up with: its end is the right edge, and the left where text runs right to left." },

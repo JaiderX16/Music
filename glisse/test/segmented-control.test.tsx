@@ -97,3 +97,20 @@ test("hands its element to a ref", () => {
   render(<SegmentedControl ref={ref} items={[{ value: "a", label: "A" }]} defaultValue="a" />);
   expect(ref.current).toBe(document.querySelector(".lg-segmented"));
 });
+
+test("places the selection by a tab's width, even when the bar is stretched wider", () => {
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (this: HTMLElement) {
+    return this.classList.contains("lg-tab") ? 84 : 0;
+  });
+  render(<SegmentedControl aria-label="Range" items={items} defaultValue="month" />);
+  const control = screen.getByRole("radiogroup");
+  control.style.padding = "0px";
+  // Stretched by a grid to 380px: a third of it would put Month at 253px.
+  vi.spyOn(control, "clientWidth", "get").mockReturnValue(380);
+  vi.spyOn(control.querySelector<HTMLElement>(".lg-tab-lens")!, "offsetHeight", "get").mockReturnValue(28);
+  vi.spyOn(control, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 380, 32));
+  vi.spyOn(window, "matchMedia").mockReturnValue({ matches: true } as MediaQueryList);
+  const month = screen.getByRole("radio", { name: "Month" });
+  fireEvent.pointerDown(month, { pointerId: 1, pointerType: "touch", isPrimary: true, button: 0, clientX: 210, clientY: 16 });
+  expect(control.querySelector<HTMLElement>(".lg-tab-lens")!.style.transform).toMatch(/^translateX\(168px\)/);
+});
