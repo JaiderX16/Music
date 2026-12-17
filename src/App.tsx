@@ -29,6 +29,11 @@ export default function App() {
     libraryReady,
     storageError,
     playbackError,
+    currentAnalysis,
+    incomingAnalysis,
+    djSettings,
+    djStatus,
+    updateDjSettings,
     addFiles,
     playTrack,
     playPlaylist,
@@ -205,6 +210,8 @@ export default function App() {
         onToggleMute={toggleMute}
         onVolumeChange={setVolume}
         onSeek={seek}
+        djEnabled={djSettings.enabled}
+        djStatus={djStatus}
       />
 
       {playbackError && (
@@ -245,6 +252,11 @@ export default function App() {
         onToggleFavorite={() => {
           if (currentTrack) toggleFavorite(currentTrack.id);
         }}
+        djSettings={djSettings}
+        djStatus={djStatus}
+        currentAnalysis={currentAnalysis}
+        incomingAnalysis={incomingAnalysis}
+        onDjSettingsChange={updateDjSettings}
       />
 
       <input

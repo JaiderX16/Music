@@ -4,6 +4,7 @@ import { GlassPlayButton } from './GlassPlayButton';
 import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
 import { formatTime } from '../hooks/useAudioPlayer';
+import type { DjStatus } from '../hooks/useAudioPlayer';
 import type { Track } from '../types';
 
 const HAIR = 'border-black/[0.06] dark:border-white/[0.14]';
@@ -28,6 +29,8 @@ interface MiniPlayerProps {
   onToggleMute: () => void;
   onVolumeChange: (v: number) => void;
   onSeek: (percent: number) => void;
+  djEnabled: boolean;
+  djStatus: DjStatus;
 }
 
 export function MiniPlayer({
@@ -48,6 +51,8 @@ export function MiniPlayer({
   onToggleMute,
   onVolumeChange,
   onSeek,
+  djEnabled,
+  djStatus,
 }: MiniPlayerProps) {
   const { open: sidebarOpen } = useSidebar();
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -74,7 +79,22 @@ export function MiniPlayer({
             className={`w-12 h-12 rounded-[16px] border ${HAIR} shrink-0 shadow-inner`}
           />
           <div className="min-w-0">
-            <p className={`text-sm font-medium truncate ${T1}`}>{track ? track.title : 'Ninguna canción'}</p>
+            <div className="flex min-w-0 items-center gap-2">
+              <p className={`text-sm font-medium truncate ${T1}`}>{track ? track.title : 'Ninguna canción'}</p>
+              {djStatus.transitionActive ? (
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ff375f]/15 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-[#d81e48] dark:text-[#ff8ba5]"
+                  aria-label={djStatus.phase === 'mixing' ? 'Mezclando dos pistas' : 'Preparando mezcla'}
+                >
+                  <span className="h-1 w-1 rounded-full bg-[#ff375f]" aria-hidden="true" />
+                  {djStatus.phase === 'mixing' ? 'Mezclando' : 'Preparando'}
+                </span>
+              ) : djEnabled ? (
+                <span className="hidden shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-neutral-600 dark:bg-white/10 dark:text-white/70 sm:inline">
+                  Automix
+                </span>
+              ) : null}
+            </div>
             <p className={`text-xs truncate ${T3}`}>{track ? track.artist : 'Selecciona o agrega música'}</p>
           </div>
         </button>
@@ -122,6 +142,14 @@ export function MiniPlayer({
           </div>
         </div>
       </div>
+      {djStatus.transitionActive && (
+        <div className="absolute inset-x-0 bottom-0 h-[3px] bg-black/5 dark:bg-white/10" aria-hidden="true">
+          <div
+            className="h-full bg-[#ff375f] transition-[width] duration-150"
+            style={{ width: `${Math.round(Math.min(1, Math.max(0, djStatus.progress)) * 100)}%` }}
+          />
+        </div>
+      )}
     </Glass>
   );
 }

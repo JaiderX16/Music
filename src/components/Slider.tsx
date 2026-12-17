@@ -2,6 +2,7 @@ import { Slider as GlisseSlider } from 'glisse';
 
 interface SliderProps {
   value: number;
+  min?: number;
   max: number;
   step: number;
   onChange: (value: number) => void;
@@ -10,11 +11,11 @@ interface SliderProps {
   disabled?: boolean;
 }
 
-export function Slider({ value, max, step, onChange, ariaLabel, className, disabled = false }: SliderProps) {
+export function Slider({ value, min = 0, max, step, onChange, ariaLabel, className, disabled = false }: SliderProps) {
   return (
     <GlisseSlider
       value={value}
-      min={0}
+      min={min}
       max={max}
       step={step}
       onValueChange={onChange}

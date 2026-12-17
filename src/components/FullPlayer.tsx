@@ -4,8 +4,11 @@ import { Button, Glass, Menu } from 'glisse';
 import { GlassPlayButton } from './GlassPlayButton';
 import { AlbumArtwork } from './AlbumArtwork';
 import { Slider } from './Slider';
+import { DjMixer } from './DjMixer';
 import { formatTime } from '../hooks/useAudioPlayer';
+import type { DjStatus } from '../hooks/useAudioPlayer';
 import type { Playlist, Track } from '../types';
+import type { DjSettings, TrackAnalysis } from '../lib/dj/types';
 
 const T1 = 'text-neutral-900 dark:text-white';
 const T3 = 'text-[#46464b] dark:text-white/85';
@@ -33,6 +36,11 @@ interface FullPlayerProps {
   onToggleFavorite: () => void;
   playlists: Playlist[];
   onAddTrackToPlaylist: (playlistId: string, trackId: string) => void;
+  djSettings: DjSettings;
+  djStatus: DjStatus;
+  currentAnalysis: TrackAnalysis | null;
+  incomingAnalysis: TrackAnalysis | null;
+  onDjSettingsChange: (patch: Partial<DjSettings>) => void;
 }
 
 export function FullPlayer({
@@ -57,6 +65,11 @@ export function FullPlayer({
   onToggleFavorite,
   playlists,
   onAddTrackToPlaylist,
+  djSettings,
+  djStatus,
+  currentAnalysis,
+  incomingAnalysis,
+  onDjSettingsChange,
 }: FullPlayerProps) {
   const [visible, setVisible] = useState(open);
   const [entered, setEntered] = useState(false);
@@ -211,6 +224,15 @@ export function FullPlayer({
           <div className="flex justify-between font-mono text-[10px] tabular-nums text-neutral-500 dark:text-white/70">
             <span>{formatTime(currentTime)}</span>
             <span>{formatTime(duration)}</span>
+          </div>
+          <div className="pt-1">
+            <DjMixer
+              settings={djSettings}
+              status={djStatus}
+              currentAnalysis={currentAnalysis}
+              incomingAnalysis={incomingAnalysis}
+              onChange={onDjSettingsChange}
+            />
           </div>
         </div>
 

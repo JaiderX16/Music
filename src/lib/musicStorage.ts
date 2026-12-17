@@ -1,9 +1,11 @@
 import type { Playlist, Track } from '../types';
+import type { TrackAnalysis } from './dj/types';
 
 const DATABASE_NAME = 'music-library';
-const DATABASE_VERSION = 2;
+const DATABASE_VERSION = 3;
 const STORE_NAME = 'tracks';
 const PLAYLIST_STORE_NAME = 'playlists';
+const ANALYSIS_STORE_NAME = 'analysis';
 
 export type StoredTrack = Omit<Track, 'src'> & {
   file: Blob;
@@ -21,6 +23,9 @@ function openDatabase(): Promise<IDBDatabase> {
       }
       if (!database.objectStoreNames.contains(PLAYLIST_STORE_NAME)) {
         database.createObjectStore(PLAYLIST_STORE_NAME, { keyPath: 'id' });
+      }
+      if (!database.objectStoreNames.contains(ANALYSIS_STORE_NAME)) {
+        database.createObjectStore(ANALYSIS_STORE_NAME, { keyPath: 'trackId' });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -67,8 +72,9 @@ export async function saveStoredTracks(tracks: StoredTrack[]): Promise<void> {
 export async function deleteStoredTrack(id: string): Promise<void> {
   const database = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = database.transaction([STORE_NAME, PLAYLIST_STORE_NAME], 'readwrite');
+    const transaction = database.transaction([STORE_NAME, PLAYLIST_STORE_NAME, ANALYSIS_STORE_NAME], 'readwrite');
     transaction.objectStore(STORE_NAME).delete(id);
+    transaction.objectStore(ANALYSIS_STORE_NAME).delete(id);
     const playlists = transaction.objectStore(PLAYLIST_STORE_NAME);
     const request = playlists.getAll() as IDBRequest<Playlist[]>;
     request.onsuccess = () => {
@@ -166,6 +172,43 @@ export async function deleteStoredPlaylist(id: string): Promise<void> {
     transaction.onabort = () => {
       database.close();
       reject(transaction.error ?? new Error('Se canceló la eliminación de la playlist.'));
+    };
+  });
+}
+
+export async function readStoredAnalyses(): Promise<Record<string, TrackAnalysis>> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(ANALYSIS_STORE_NAME, 'readonly');
+    const request = transaction.objectStore(ANALYSIS_STORE_NAME).getAll() as IDBRequest<TrackAnalysis[]>;
+    request.onsuccess = () => {
+      const result: Record<string, TrackAnalysis> = {};
+      for (const analysis of request.result) result[analysis.trackId] = analysis;
+      resolve(result);
+    };
+    request.onerror = () => reject(request.error ?? new Error('No se pudieron leer los análisis de audio.'));
+    transaction.oncomplete = () => database.close();
+    transaction.onerror = () => database.close();
+    transaction.onabort = () => database.close();
+  });
+}
+
+export async function saveStoredAnalysis(analysis: TrackAnalysis): Promise<void> {
+  const database = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = database.transaction(ANALYSIS_STORE_NAME, 'readwrite');
+    transaction.objectStore(ANALYSIS_STORE_NAME).put(analysis);
+    transaction.oncomplete = () => {
+      database.close();
+      resolve();
+    };
+    transaction.onerror = () => {
+      database.close();
+      reject(transaction.error ?? new Error('No se pudo guardar el análisis de audio.'));
+    };
+    transaction.onabort = () => {
+      database.close();
+      reject(transaction.error ?? new Error('No se pudo guardar el análisis de audio.'));
     };
   });
 }
