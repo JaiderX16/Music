@@ -13,7 +13,7 @@ export interface DjSettings {
 
 export const DEFAULT_DJ_SETTINGS: DjSettings = {
   enabled: false,
-  duration: 8,
+  duration: 10,
   mode: 'adaptive',
   intensity: 0.6,
   bpmSync: true,

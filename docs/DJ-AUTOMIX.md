@@ -48,11 +48,13 @@ El motor (`DjAudioEngine`) no depende de React. Cada deck usa:
 
 - **Sincronía de tempo**: `rate = inPeriod / outPeriod`, escalado por factores de 2 (mitad/doble) hasta caer en rango. Solo acepta ajustes dentro de ±8 %; si no, hace crossfade sin beatmatch.
 - **Fase**: se alinea el beat entrante con el saliente en el motor mediante `BeatSyncSpec`.
-- **Phrase matching**: el inicio del fundido se acerca a múltiplos de 8 beats (4 si la pista es corta), respetando `outroStart` y el margen disponible.
+- **Momento óptimo dinámico**: si hay `beatEnergy` en ambas pistas, busca compases (4 beats) dentro de la ventana **65–83 %** de la saliente y **20–35 %** de la entrante. Puntúa energía alta y estable sin caídas bruscas en la saliente, energía con subida (drop/estribillo) en la entrante, compatibilidad de energía entre ambas y cercanía a las referencias 75 % / 25 %. Si el outro empieza antes del 83 %, la ventana se recorta para no entrar en el outro.
+- **Reserva fija**: sin análisis energético suficiente usa **75 % / 25 %**, alineado a frase (8 beats; 4 si hace falta) y a compás en la entrante.
+- **Phrase matching**: los candidatos dinámicos ya caen en compases; el fallback fijo se ajusta a la cuadrícula de frase, respetando el margen disponible.
 - **Curvas**: 65 puntos grabados con `linearRampToValueAtTime`.
   - Ganancia equal‑power: `cos(x·π/2)` y `sin(x·π/2)` (evita huecos y picos de volumen).
   - EQ cuando hay análisis utilizable: intercambio de graves (la saliente suelta el bajo antes de que entre la entrante), más cortes suaves en medios y agudos. Profundidad proporcional a `intensity` (hasta 24 dB en graves).
-- **Duración adaptativa**: parte de `settings.duration`; se acorta según el margen restante y la energía/estructura. Con poco margen genera fundido rápido o corte.
+- **Duración adaptativa**: parte de `settings.duration` (10 s por defecto), se ajusta entre ×0,8 y ×1,35 según beatmatch, compatibilidad tonal y energía. Solo se acorta si falta margen hasta el final; con poco margen genera fundido rápido o corte.
 - **Tipos de transición**:
   - `beatmatched-eq`: beatmatch con fase alineada y swap de EQ.
   - `beatmatched`: beatmatch sin EQ.
@@ -70,7 +72,7 @@ El motor (`DjAudioEngine`) no depende de React. Cada deck usa:
 - Al terminar, la saliente se pausa y descarga, la entrante pasa a ser el deck activo y su `playbackRate` vuelve suavemente a 1 durante 1.2 s.
 - `cancelMix` restaura la pista activa (ganancia 1, EQ 0) y descarga la entrante.
 - `promoteIdleDeck` permite un cambio de emergencia al deck precargado si la pista activa termina sin mezcla (por ejemplo, análisis lento).
-- Fallback en `tick`: si el plan no se armó y queda poco tiempo, se planifica y dispara la mezcla en ese momento; si no hay plan, el fin de pista promueve el deck precargado o carga la siguiente pista.
+- Fallback en `tick`: si el plan no se armó (análisis lento), al llegar al 65 % de la saliente se planifica y se dispara cuando toca `startAt - 2 s`; si no hay plan, el fin de pista promueve el deck precargado o carga la siguiente pista.
 
 La precarga (`prepareNext`) respeta cola, shuffle y repeat, evita pistas que fallaron y vuelve a planificar cuando termina el análisis. Si falla la carga, marca la pista y pasa a la siguiente.
 
@@ -79,7 +81,7 @@ La precarga (`prepareNext`) respeta cola, shuffle y repeat, evita pistas que fal
 `DEFAULT_DJ_SETTINGS`:
 
 ```ts
-{ enabled: false, duration: 8, mode: 'adaptive', intensity: 0.6, bpmSync: true }
+{ enabled: false, duration: 10, mode: 'adaptive', intensity: 0.6, bpmSync: true }
 ```
 
 Los ajustes se guardan en `localStorage` bajo `music-dj-settings`. La UI (`DjMixer`) muestra BPM saliente → entrante, rate de la entrante, técnica, estado de análisis, barra de progreso de mezcla y un menú con: activar Automix, sincronía de BPM, estrategia (`adaptive` / `auto`), duración (2–30 s) e intensidad (0–1). `MiniPlayer` muestra un indicador durante la mezcla.

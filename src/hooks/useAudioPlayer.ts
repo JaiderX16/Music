@@ -1287,7 +1287,7 @@ export function useAudioPlayer() {
     const curTrack = s.tracks[s.currentIndex];
     if (!nextTrack || !curTrack || nextTrack.id !== preload.trackId) return;
     const remaining = dur - t;
-    if (remaining > settings.duration + 2.5) return;
+    if (remaining > dur * 0.35 + MIX_TRIGGER_LEAD) return;
     const outA = analysesRef.current[curTrack.id] ?? null;
     const inA = analysesRef.current[nextTrack.id] ?? null;
     const plan = planTransition({

@@ -116,18 +116,49 @@ describe('planificador de transiciones', () => {
     expect(plan.startAt + plan.duration).toBeLessThanOrEqual(240);
   });
 
-  it('salta silencio inicial de la entrante', () => {
+  it('salta silencio inicial de la entrante y entra al 25 %', () => {
     const plan = planBase({
       incoming: analysis({ bpm: 124, beatPeriod: 60 / 124, beatPhase: 0.05, leadingSilence: 1.7 }),
     });
     expect(plan.incomingStart).toBeGreaterThanOrEqual(1.7);
+    expect(plan.incomingStart).toBeGreaterThanOrEqual(59.5);
+    expect(plan.incomingStart).toBeLessThan(63);
   });
 
-  it('protege un outro corto y evita cortar la sección principal', () => {
-    const outgoing = analysis({ outroStart: 238, duration: 240 });
+  it('inicia el cruce al 75 % de la saliente con la entrante al 25 %', () => {
+    const plan = planBase({ currentPosition: 10 });
+    expect(plan.startAt).toBeGreaterThanOrEqual(174);
+    expect(plan.startAt).toBeLessThanOrEqual(181);
+    expect(plan.startAt + plan.duration).toBeLessThanOrEqual(240);
+    // El fundido solapa ambos temas con margen de sobra antes del final.
+    expect(240 - (plan.startAt + plan.duration)).toBeGreaterThan(40);
+    expect(plan.reason).toContain('cruce');
+  });
+
+  it('elige dinámicamente el mejor momento por energía dentro de la ventana', () => {
+    const outEnergy = new Array<number>(480).fill(0.15);
+    for (let i = 320; i < 344; i += 1) outEnergy[i] = 0.95;
+    const inEnergy = new Array<number>(480).fill(0.15);
+    for (let i = 120; i < 136; i += 1) inEnergy[i] = 0.95;
+    const plan = planBase({
+      outgoing: analysis({ beatEnergy: outEnergy }),
+      incoming: analysis({ trackId: 'b', beatEnergy: inEnergy }),
+    });
+    // Pico de energía saliente en 160–171,5 s (no en el ancla fija 176 s) y entrada en 60 s.
+    expect(plan.startAt).toBeGreaterThan(161);
+    expect(plan.startAt).toBeLessThan(168);
+    expect(plan.incomingStart).toBeGreaterThan(58);
+    expect(plan.incomingStart).toBeLessThan(62);
+    expect(plan.phraseAligned).toBe(true);
+    expect(plan.kind).toBe('beatmatched-eq');
+    expect(plan.startAt + plan.duration).toBeLessThanOrEqual(240);
+  });
+
+  it('respeta un outro anterior al 75 % sin retrasar la mezcla', () => {
+    const outgoing = analysis({ outroStart: 150, duration: 240 });
     const plan = planBase({ outgoing, outgoingDuration: 240, currentPosition: 100 });
-    expect(plan.startAt).toBeGreaterThanOrEqual(236);
-    expect(plan.duration).toBeLessThanOrEqual(4);
+    expect(plan.startAt).toBeGreaterThanOrEqual(145);
+    expect(plan.startAt).toBeLessThanOrEqual(151);
     expect(plan.startAt + plan.duration).toBeLessThanOrEqual(240);
   });
 

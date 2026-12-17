@@ -111,6 +111,80 @@ function buildCurves(
   };
 }
 
+interface EnergyCandidate {
+  time: number;
+  score: number;
+  energy: number;
+}
+
+function meanEnergy(values: number[], start: number, count: number): number {
+  if (values.length === 0 || count <= 0) return 0;
+  const from = clamp(Math.round(start), 0, values.length - 1);
+  const to = Math.min(values.length, from + Math.max(1, Math.round(count)));
+  let sum = 0;
+  for (let i = from; i < to; i += 1) sum += values[i];
+  return sum / Math.max(1, to - from);
+}
+
+function hasBeatEnergy(analysis: TrackAnalysis): boolean {
+  if (analysis.beatEnergy.length === 0) return false;
+  let peak = 0;
+  for (const value of analysis.beatEnergy) peak = Math.max(peak, value);
+  return peak > 0.05;
+}
+
+/**
+ * Busca compases (4 beats) dentro de una ventana con buena energía.
+ * Saliente: energía alta y estable, sin caídas bruscas.
+ * Entrante: energía alta con bonus si viene en subida (drop/estribillo).
+ */
+function buildEnergyCandidates(
+  analysis: TrackAnalysis,
+  duration: number,
+  low: number,
+  high: number,
+  preferred: number,
+  durationForEnergy: number,
+  role: 'outgoing' | 'incoming',
+): EnergyCandidate[] {
+  const period = analysis.beatPeriod;
+  if (!period || !Number.isFinite(period) || period <= 0.15 || !hasBeatEnergy(analysis)) return [];
+  const values = analysis.beatEnergy;
+  const phase = analysis.beatPhase;
+  const barBeats = 4;
+  const barSec = period * barBeats;
+  if (!Number.isFinite(phase) || high <= low) return [];
+  const minBar = Math.max(0, Math.ceil((low - phase) / barSec - 1e-6));
+  const maxBar = Math.floor((high - phase) / barSec + 1e-6);
+  const windowBeats = Math.max(4, Math.min(16, Math.round(durationForEnergy / period)));
+  const span = Math.max(0.01, high - low);
+  const candidates: EnergyCandidate[] = [];
+  for (let bar = minBar; bar <= maxBar; bar += 1) {
+    const time = phase + bar * barSec;
+    if (time < 0 || time > duration - 0.25) continue;
+    const beat = bar * barBeats;
+    if (beat >= values.length) continue;
+    const energy = meanEnergy(values, beat, windowBeats);
+    if (energy <= 0.01) continue;
+    const previous = beat >= barBeats ? meanEnergy(values, beat - barBeats, barBeats) : energy;
+    const half = Math.max(1, Math.floor(windowBeats / 2));
+    const firstHalf = meanEnergy(values, beat, half);
+    const secondHalf = meanEnergy(values, beat + half, half);
+    const variation = Math.abs(firstHalf - secondHalf);
+    const prior = 1 - Math.min(1, Math.abs(time - preferred) / span);
+    let score: number;
+    if (role === 'outgoing') {
+      const drop = Math.max(0, previous - energy);
+      score = 0.55 * energy + 0.25 * (1 - Math.min(1, variation * 2)) + 0.12 * prior - 0.2 * drop;
+    } else {
+      const rise = clamp((energy - previous) * 0.5 + 0.5, 0, 1);
+      score = 0.55 * energy + 0.22 * rise + 0.15 * prior + 0.08 * (1 - Math.min(1, variation * 2));
+    }
+    candidates.push({ time, score, energy });
+  }
+  return candidates;
+}
+
 function kindLabel(kind: TransitionKind): string {
   switch (kind) {
     case 'beatmatched-eq':
@@ -142,7 +216,7 @@ export function planTransition(input: TransitionInput): TransitionPlan {
   const inDuration = Number.isFinite(input.incomingDuration) && input.incomingDuration > 0 ? input.incomingDuration : 0;
   const safePosition = clamp(Number.isFinite(currentPosition) ? currentPosition : 0, 0, Math.max(0, outDuration));
   const intensity = clamp(Number.isFinite(settings.intensity) ? settings.intensity : 0.6, 0, 1);
-  const baseDuration = clamp(Number.isFinite(settings.duration) ? settings.duration : 8, 2, 30);
+  const baseDuration = clamp(Number.isFinite(settings.duration) ? settings.duration : 10, 2, 30);
 
   const outA = isUsableAnalysis(input.outgoing, outDuration) ? input.outgoing : null;
   const inA = isUsableAnalysis(input.incoming, inDuration) ? input.incoming : null;
@@ -171,17 +245,17 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     }
   }
 
-  // --- Punto de entrada de la pista entrante: tras silencio inicial, alineado a frase. ---
+  // --- Punto de entrada de la pista entrante: 25 % de su duración, alineado a compás. ---
   const leading = inA && inA.leadingSilence > 0.05 ? inA.leadingSilence : 0;
-  let incomingStart = leading;
+  const incomingTarget = inDuration * 0.25;
+  let incomingStart = clamp(incomingTarget, leading, Math.max(leading, inDuration - 0.25));
   if (beatSync && inBeat && inPeriod) {
     const inPhase = inA.beatPhase;
-    const phrase = inPeriod * 4;
-    const k = Math.max(0, Math.ceil((leading + 0.05 - inPhase) / phrase));
-    const candidate = inPhase + k * phrase;
-    if (candidate < inDuration - 1) incomingStart = candidate;
+    const bar = inPeriod * 4;
+    const snappedIn = inPhase + Math.ceil((incomingStart - inPhase - 1e-6) / bar) * bar;
+    if (snappedIn < inDuration - 0.5) incomingStart = Math.max(leading, snappedIn);
   }
-  if (!Number.isFinite(incomingStart) || incomingStart < 0) incomingStart = 0;
+  incomingStart = Number.isFinite(incomingStart) ? Math.max(0, incomingStart) : 0;
 
   // --- Duración adaptativa ---
   let duration = baseDuration;
@@ -189,23 +263,23 @@ export function planTransition(input: TransitionInput): TransitionPlan {
   let adaptiveReason = '';
   if (settings.mode === 'adaptive') {
     let factor = 1;
-    if (beatSync) factor *= 1.1;
-    else factor *= 0.85;
+    if (beatSync) factor *= 1.12;
+    else factor *= 0.9;
     if (outA && inA) {
       const energyDiff = Math.abs(outA.energy - inA.energy);
-      factor *= 1 - 0.22 * clamp(energyDiff * 2, 0, 1);
-      if (inA.energy > outA.energy + 0.15) factor *= 0.88;
+      factor *= 1 - 0.15 * clamp(energyDiff * 2, 0, 1);
+      if (inA.energy > outA.energy + 0.15) factor *= 0.92;
       if (keysCompat === true) factor *= 1.08;
-      if (keysCompat === false) factor *= 0.82;
+      if (keysCompat === false) factor *= 0.9;
     }
     // Mayor intensidad acorta ligeramente la mezcla para reducir solapamiento armónico.
-    factor *= 1 - 0.12 * intensity;
-    duration = clamp(baseDuration * clamp(factor, 0.55, 1.35), 2, 30);
+    factor *= 1 - 0.08 * intensity;
+    duration = clamp(baseDuration * clamp(factor, 0.8, 1.35), 2, 30);
     adaptiveReason = ' · adaptativa';
   }
 
   const minStart = Math.min(outDuration, safePosition + 0.9);
-  const availableOut = Math.max(0.05, outDuration - 0.15 - safePosition);
+  const availableOut = Math.max(0.05, outDuration - safePosition - 0.05);
   const availableIn = Math.max(0.05, inDuration - incomingStart - 0.05);
   duration = Math.min(duration, availableOut, availableIn);
 
@@ -231,47 +305,86 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     };
   }
 
-  // --- Momento de inicio: respeta outro y fin de pista ---
-  let startAt: number;
+  // --- Momento de inicio: búsqueda dinámica en ventana 65–83 % / 20–35 %, con reserva 75 % / 25 %. ---
   const hasOutro = Boolean(outA && outA.outroStart > 0.5 && outA.outroStart < outDuration - 0.8);
-  if (hasOutro && outA) {
-    const outroLength = outDuration - outA.outroStart;
-    if (outroLength >= duration) {
-      startAt = outDuration - duration;
-    } else {
-      // Outro corto: se protege la sección principal y se acorta el fundido.
-      startAt = Math.max(outDuration - duration, outA.outroStart - Math.min(1.5, duration * 0.2));
-      duration = Math.min(duration, outDuration - startAt);
+  const outroLimit = hasOutro && outA ? Math.min(outA.outroStart, outDuration - 0.25) : outDuration - 0.25;
+  let searchHigh = clamp(Math.min(outDuration * 0.83, outroLimit), minStart, Math.max(minStart, outDuration - 0.25));
+  let searchLow = outDuration * 0.65;
+  if (searchHigh < searchLow) searchLow = Math.max(minStart, searchHigh - outDuration * 0.15);
+  searchLow = Math.min(searchLow, searchHigh);
+  if (searchLow < minStart) searchLow = Math.min(minStart, searchHigh);
+  const preferredOut = clamp(outDuration * 0.75, searchLow, searchHigh);
+  const inLow = inDuration * 0.2;
+  const inHigh = Math.max(inLow, inDuration * 0.35);
+  const preferredIn = clamp(inDuration * 0.25, inLow, inHigh);
+
+  let startAt = preferredOut;
+  let phraseAligned = false;
+  let dynamicChoice = false;
+  if (outA && inA && outBeat && inBeat && hasBeatEnergy(outA) && hasBeatEnergy(inA)) {
+    const outCandidates = buildEnergyCandidates(
+      outA,
+      outDuration,
+      searchLow,
+      searchHigh,
+      preferredOut,
+      duration,
+      'outgoing',
+    );
+    const inCandidates = buildEnergyCandidates(
+      inA,
+      inDuration,
+      Math.max(inLow, leading),
+      inHigh,
+      preferredIn,
+      duration,
+      'incoming',
+    );
+    let bestOut: EnergyCandidate | null = null;
+    let bestIn: EnergyCandidate | null = null;
+    let bestScore = -Infinity;
+    for (const outCandidate of outCandidates) {
+      for (const inCandidate of inCandidates) {
+        const match = 1 - Math.min(1, Math.abs(outCandidate.energy - inCandidate.energy));
+        const total = 0.4 * outCandidate.score + 0.4 * inCandidate.score + 0.2 * match;
+        if (total > bestScore) {
+          bestScore = total;
+          bestOut = outCandidate;
+          bestIn = inCandidate;
+        }
+      }
     }
-  } else {
-    startAt = outDuration - duration;
-  }
-  startAt = Math.max(0, startAt);
-  if (startAt < minStart) {
-    startAt = minStart;
-    duration = Math.min(duration, Math.max(0.05, outDuration - startAt - 0.05));
+    if (bestOut && bestIn) {
+      startAt = bestOut.time;
+      incomingStart = bestIn.time;
+      phraseAligned = true;
+      dynamicChoice = true;
+    }
   }
 
-  // --- Alineación a frase (compases de 4 beats; frases de 8 beats) ---
-  let phraseAligned = false;
-  if (beatSync && outBeat && outPeriod) {
-    const outPhase = outA.beatPhase;
-    const bar = outPeriod * 4;
-    const phrase = outPeriod * 8;
-    const floorBound = hasOutro && outA ? Math.max(minStart, outA.outroStart - outPeriod * 4) : minStart;
-    const tryGrid = (grid: number): number | null => {
-      const snapped = outPhase + Math.floor((startAt - outPhase + 1e-6) / grid) * grid;
-      if (snapped < minStart || snapped < floorBound) return null;
-      if (snapped + 1.2 > outDuration) return null;
-      return Math.max(0, snapped);
-    };
-    const snapped = tryGrid(phrase) ?? tryGrid(bar);
-    if (snapped !== null) {
-      startAt = snapped;
-      duration = Math.min(duration, outDuration - startAt - 0.1, inDuration - incomingStart - 0.05);
-      phraseAligned = true;
+  if (!dynamicChoice) {
+    startAt = preferredOut;
+    if (beatSync && outBeat && outPeriod) {
+      const outPhase = outA.beatPhase;
+      const bar = outPeriod * 4;
+      const phrase = outPeriod * 8;
+      const tryGrid = (grid: number): number | null => {
+        const snapped = outPhase + Math.floor((startAt - outPhase + 1e-6) / grid) * grid;
+        if (snapped < minStart || snapped > searchHigh) return null;
+        if (snapped + 1.2 > outDuration) return null;
+        return Math.max(0, snapped);
+      };
+      const snapped = tryGrid(phrase) ?? tryGrid(bar);
+      if (snapped !== null) {
+        startAt = snapped;
+        phraseAligned = true;
+      }
     }
   }
+
+  startAt = clamp(startAt, 0, Math.max(0, outDuration - 0.1));
+  if (startAt < minStart) startAt = Math.min(minStart, Math.max(0, outDuration - 0.1));
+  duration = Math.min(duration, Math.max(0.05, outDuration - startAt - 0.05), Math.max(0.05, inDuration - incomingStart - 0.05));
 
   duration = clamp(duration, 0.05, Math.max(0.05, Math.min(outDuration - startAt - 0.05, inDuration - incomingStart - 0.05)));
   if (duration < 1.4) {
@@ -323,7 +436,9 @@ export function planTransition(input: TransitionInput): TransitionPlan {
   } else {
     reason += ' · análisis insuficiente, fundido seguro';
   }
-  if (hasOutro) reason += ' · outro respetado';
+  if (dynamicChoice) reason += ' · momento óptimo';
+  if (hasOutro && outA && startAt <= outA.outroStart + 0.05) reason += ' · outro respetado';
+  reason += ` · cruce ${outDuration > 0 ? Math.round((startAt / outDuration) * 100) : 0}%→${inDuration > 0 ? Math.round((incomingStart / inDuration) * 100) : 0}%`;
   reason += adaptiveReason;
 
   return {
