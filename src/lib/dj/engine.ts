@@ -22,6 +22,7 @@ interface Deck {
   bass: BiquadFilterNode | null;
   mid: BiquadFilterNode | null;
   treble: BiquadFilterNode | null;
+  filter: BiquadFilterNode | null;
   gain: GainNode | null;
   trackId: string | null;
   ready: boolean;
@@ -124,6 +125,7 @@ export class DjAudioEngine {
       bass: null,
       mid: null,
       treble: null,
+      filter: null,
       gain: null,
       trackId: null,
       ready: false,
@@ -181,17 +183,23 @@ export class DjAudioEngine {
       treble.type = 'highshelf';
       treble.frequency.value = 5500;
       treble.gain.value = 0;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 20000;
+      filter.Q.value = 0.7;
       const gain = ctx.createGain();
       gain.gain.value = 0;
       source.connect(bass);
       bass.connect(mid);
       mid.connect(treble);
-      treble.connect(gain);
+      treble.connect(filter);
+      filter.connect(gain);
       gain.connect(master);
       deck.source = source;
       deck.bass = bass;
       deck.mid = mid;
       deck.treble = treble;
+      deck.filter = filter;
       deck.gain = gain;
     }
   }
@@ -281,6 +289,7 @@ export class DjAudioEngine {
       this.jumpParam(deck.bass?.gain, 0, now);
       this.jumpParam(deck.mid?.gain, 0, now);
       this.jumpParam(deck.treble?.gain, 0, now);
+      this.jumpParam(deck.filter?.frequency, 20000, now);
     }
     return new Promise<number>((resolve, reject) => {
       let settled = false;
@@ -346,6 +355,7 @@ export class DjAudioEngine {
       this.jumpParam(deck.bass?.gain, 0, now);
       this.jumpParam(deck.mid?.gain, 0, now);
       this.jumpParam(deck.treble?.gain, 0, now);
+      this.jumpParam(deck.filter?.frequency, 20000, now);
     }
   }
 
@@ -372,6 +382,7 @@ export class DjAudioEngine {
       this.jumpParam(deck.bass?.gain, 0, now);
       this.jumpParam(deck.mid?.gain, 0, now);
       this.jumpParam(deck.treble?.gain, 0, now);
+      this.jumpParam(deck.filter?.frequency, 20000, now);
     }
     deck.wantedPlaying = true;
     let playPromise: Promise<void>;
@@ -436,6 +447,7 @@ export class DjAudioEngine {
     this.jumpParam(deck.bass?.gain, 0, now);
     this.jumpParam(deck.mid?.gain, 0, now);
     this.jumpParam(deck.treble?.gain, 0, now);
+    this.jumpParam(deck.filter?.frequency, 20000, now);
   }
 
   private jumpParam(param: AudioParam | undefined, value: number, now: number): void {
@@ -632,6 +644,8 @@ export class DjAudioEngine {
     this.applyCurve(inDeck.mid?.gain, curves.incomingMid, ctxStart, plan.duration, now);
     this.applyCurve(outDeck.treble?.gain, curves.outgoingTreble, ctxStart, plan.duration, now);
     this.applyCurve(inDeck.treble?.gain, curves.incomingTreble, ctxStart, plan.duration, now);
+    this.applyCurve(outDeck.filter?.frequency, curves.outgoingFilter, ctxStart, plan.duration, now);
+    this.applyCurve(inDeck.filter?.frequency, curves.incomingFilter, ctxStart, plan.duration, now);
 
     this.runMixLoop(mix);
     this.scheduleFinishCheck(mix);
@@ -724,7 +738,9 @@ export class DjAudioEngine {
       this.rampParam(outDeck.bass?.gain, 0, now, 0.02);
       this.rampParam(outDeck.mid?.gain, 0, now, 0.02);
       this.rampParam(outDeck.treble?.gain, 0, now, 0.02);
+      this.jumpParam(outDeck.filter?.frequency, 20000, now);
       this.rampParam(inDeck.gain?.gain, 1, now, 0.15);
+      this.rampParam(inDeck.filter?.frequency, 20000, now, 0.15);
       this.rampParam(inDeck.bass?.gain, 0, now, 0.15);
       this.rampParam(inDeck.mid?.gain, 0, now, 0.15);
       this.rampParam(inDeck.treble?.gain, 0, now, 0.15);
@@ -786,6 +802,7 @@ export class DjAudioEngine {
         this.rampParam(outDeck.bass?.gain, 0, now, 0.04);
         this.rampParam(outDeck.mid?.gain, 0, now, 0.04);
         this.rampParam(outDeck.treble?.gain, 0, now, 0.04);
+        this.rampParam(outDeck.filter?.frequency, 20000, now, 0.04);
       }
       this.makeSilent(inDeck, now);
     }

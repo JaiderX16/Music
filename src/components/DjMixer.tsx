@@ -151,7 +151,7 @@ export function DjMixer({ settings, status, currentAnalysis, incomingAnalysis, o
                 ariaLabel="Intensidad de mezcla"
                 className="w-full"
               />
-              <p className={`text-[11px] leading-tight ${T3}`}>Controla la profundidad del intercambio de graves y agudos.</p>
+              <p className={`text-[11px] leading-tight ${T3}`}>Controla el barrido de filtro, el intercambio de graves y la profundidad del EQ.</p>
             </div>
           </div>
         </Menu>

@@ -71,10 +71,12 @@ function buildCurves(
   const incomingMid: number[] = [];
   const outgoingTreble: number[] = [];
   const incomingTreble: number[] = [];
+  const outgoingFilter: number[] = [];
+  const incomingFilter: number[] = [];
   const amount = clamp(intensity, 0, 1);
   const bassDepth = 24 * amount;
-  const midDepth = 5 * amount;
-  const trebleDepth = 7 * amount;
+  const midDepth = 7 * amount;
+  const trebleDepth = 9 * amount;
 
   for (let i = 0; i < points; i += 1) {
     const x = i / (points - 1);
@@ -88,15 +90,20 @@ function buildCurves(
       incomingMid.push(0);
       outgoingTreble.push(0);
       incomingTreble.push(0);
+      outgoingFilter.push(20000);
+      incomingFilter.push(20000);
       continue;
     }
     // Intercambio de graves: la saliente suelta el bajo antes de que entre la entrante.
     outgoingBass.push(-bassDepth * smoothstep(0.1, 0.58, x));
     incomingBass.push(-bassDepth * (1 - smoothstep(0.4, 0.9, x)));
-    outgoingMid.push(-midDepth * 0.35 * smoothstep(0.35, 0.95, x));
-    incomingMid.push(-midDepth * (1 - smoothstep(0.12, 0.55, x)));
-    outgoingTreble.push(-trebleDepth * 0.45 * smoothstep(0.45, 1, x));
+    outgoingMid.push(-midDepth * 0.45 * smoothstep(0.3, 0.95, x));
+    incomingMid.push(-midDepth * (1 - smoothstep(0.1, 0.55, x)));
+    outgoingTreble.push(-trebleDepth * 0.55 * smoothstep(0.4, 1, x));
     incomingTreble.push(-trebleDepth * (1 - smoothstep(0.08, 0.45, x)));
+    // Barrido de filtro: la saliente se cierra y la entrante se abre (6 / 4,5 octavas).
+    outgoingFilter.push(20000 / Math.pow(2, 6 * amount * smoothstep(0.18, 1, x)));
+    incomingFilter.push(20000 / Math.pow(2, 4.5 * amount * (1 - smoothstep(0, 0.72, x))));
   }
   return {
     points,
@@ -108,6 +115,8 @@ function buildCurves(
     incomingMid,
     outgoingTreble,
     incomingTreble,
+    outgoingFilter,
+    incomingFilter,
   };
 }
 
@@ -180,6 +189,8 @@ function buildEnergyCandidates(
       const rise = clamp((energy - previous) * 0.5 + 0.5, 0, 1);
       score = 0.55 * energy + 0.22 * rise + 0.15 * prior + 0.08 * (1 - Math.min(1, variation * 2));
     }
+    // Ligero bonus para frases de 8 beats (compases pares).
+    if (bar % 2 === 0) score += 0.04;
     candidates.push({ time, score, energy });
   }
   return candidates;
@@ -276,6 +287,15 @@ export function planTransition(input: TransitionInput): TransitionPlan {
     factor *= 1 - 0.08 * intensity;
     duration = clamp(baseDuration * clamp(factor, 0.8, 1.35), 2, 30);
     adaptiveReason = ' · adaptativa';
+  }
+
+  // Cuantiza el fundido a compases completos para que empiece y termine en frase.
+  if (beatSync && outA && outPeriod) {
+    const bar = outPeriod * 4;
+    if (Number.isFinite(bar) && bar > 0.2) {
+      duration = clamp(Math.max(bar, Math.round(duration / bar) * bar), 2, 30);
+      adaptiveReason += ' · compases';
+    }
   }
 
   const minStart = Math.min(outDuration, safePosition + 0.9);

@@ -73,6 +73,9 @@ export interface TransitionCurves {
   incomingMid: number[];
   outgoingTreble: number[];
   incomingTreble: number[];
+  /** Frecuencia de corte (Hz) del pasa-bajos por deck. */
+  outgoingFilter: number[];
+  incomingFilter: number[];
 }
 
 export interface TransitionPlan {

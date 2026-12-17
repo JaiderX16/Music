@@ -23,7 +23,7 @@ src/
 
 El motor (`DjAudioEngine`) no depende de React. Cada deck usa:
 
-`<audio>` → `MediaElementAudioSourceNode` → lowshelf 140 Hz → peaking 900 Hz (Q 0.8) → highshelf 5500 Hz → gain → master → `DynamicsCompressorNode` (limitador: umbral −2 dB, ratio 20, ataque 2 ms, release 120 ms) → salida.
+`<audio>` → `MediaElementAudioSourceNode` → lowshelf 140 Hz → peaking 900 Hz (Q 0.8) → highshelf 5500 Hz → lowpass (20 kHz, Q 0.7; barrido durante la mezcla) → gain → master → `DynamicsCompressorNode` (limitador: umbral −2 dB, ratio 20, ataque 2 ms, release 120 ms) → salida.
 
 - `AudioContext` se crea de forma perezosa tras un gesto del usuario (`unlock()`).
 - `preservesPitch` / `webkitPreservesPitch` se activan para que el ajuste de velocidad no cambie el tono.
@@ -35,7 +35,7 @@ El motor (`DjAudioEngine`) no depende de React. Cada deck usa:
 2. El worker decodifica el audio con `OfflineAudioContext` a 11025 Hz (si el navegador no lo permite, decodifica a 44100 Hz y diezma).
 3. `dsp.ts` calcula:
    - **Envolvente de onsets**: flujo espectral espectral por FFT.
-   - **Tempo**: FFT de la envolvente de flujo espectral + DFT exacta con suma de armónicos y prior centrado en 112 BPM. Devuelve `bpm`, `beatPeriod`, `beatPhase` (ángulo de la DFT) y confianza. Con ruido sin pulso la confianza baja y el planificador no hace beatmatch.
+   - **Tempo**: FFT de la envolvente de flujo espectral + DFT exacta con suma de armónicos y prior centrado en 112 BPM. Devuelve `bpm`, `beatPeriod`, `beatPhase` (ángulo de la DFT, corregido con el centro real de ventana STFT `fftSize/2 + hop`) y confianza. Con ruido sin pulso la confianza baja y el planificador no hace beatmatch. `ANALYSIS_VERSION = 3` invalida cachés antiguas con fase desfasada.
    - **Silencios**: RMS por tramas con umbral relativo al pico.
    - **Estructura**: energía RMS suavizada para estimar `introEnd` y `outroStart`; `outroStart` queda al final si la energía es uniforme.
    - **Energía/volumen**: energía normalizada y RMS medio.
@@ -51,10 +51,11 @@ El motor (`DjAudioEngine`) no depende de React. Cada deck usa:
 - **Momento óptimo dinámico**: si hay `beatEnergy` en ambas pistas, busca compases (4 beats) dentro de la ventana **65–83 %** de la saliente y **20–35 %** de la entrante. Puntúa energía alta y estable sin caídas bruscas en la saliente, energía con subida (drop/estribillo) en la entrante, compatibilidad de energía entre ambas y cercanía a las referencias 75 % / 25 %. Si el outro empieza antes del 83 %, la ventana se recorta para no entrar en el outro.
 - **Reserva fija**: sin análisis energético suficiente usa **75 % / 25 %**, alineado a frase (8 beats; 4 si hace falta) y a compás en la entrante.
 - **Phrase matching**: los candidatos dinámicos ya caen en compases; el fallback fijo se ajusta a la cuadrícula de frase, respetando el margen disponible.
-- **Curvas**: 65 puntos grabados con `linearRampToValueAtTime`.
+- **Curvas**: 65 puntos grabados con `linearRampToValueAtTime` (inspirado en Gapless.js, Faderoom, `notthetup/crossfade` y el ejemplo equal‑power de Web Audio).
   - Ganancia equal‑power: `cos(x·π/2)` y `sin(x·π/2)` (evita huecos y picos de volumen).
-  - EQ cuando hay análisis utilizable: intercambio de graves (la saliente suelta el bajo antes de que entre la entrante), más cortes suaves en medios y agudos. Profundidad proporcional a `intensity` (hasta 24 dB en graves).
-- **Duración adaptativa**: parte de `settings.duration` (10 s por defecto), se ajusta entre ×0,8 y ×1,35 según beatmatch, compatibilidad tonal y energía. Solo se acorta si falta margen hasta el final; con poco margen genera fundido rápido o corte.
+  - EQ cuando hay análisis utilizable: intercambio de graves (hasta 24 dB; la saliente suelta el bajo antes de que entre la entrante), cortes en medios (7 dB) y agudos (9 dB).
+  - Filtro pasa‑bajos animado: la saliente se cierra hasta 6 octavas y la entrante se abre desde 4,5 octavas, ambas escaladas por `intensity`. Cambia el timbre del cruce, no solo el volumen.
+- **Duración adaptativa**: parte de `settings.duration` (10 s por defecto), se ajusta entre ×0,8 y ×1,35 según beatmatch, compatibilidad tonal y energía, y se cuantiza a compases completos (4 beats) con beatSync para que el fundido empiece y termine en frase. Solo se acorta si falta margen hasta el final; con poco margen genera fundido rápido o corte.
 - **Tipos de transición**:
   - `beatmatched-eq`: beatmatch con fase alineada y swap de EQ.
   - `beatmatched`: beatmatch sin EQ.
@@ -94,6 +95,14 @@ Los ajustes se guardan en `localStorage` bajo `music-dj-settings`. La UI (`DjMix
 - **Fallback seguro**: cualquier análisis ausente, de baja confianza o pista demasiado corta produce crossfade/corte, nunca un plan roto.
 - **Beatmatch conservador (±8 %)**: prioriza calidad auditiva frente a forzar tempos muy distintos.
 - **Limitador en master**: evita clipping cuando se solapan dos pistas con ganancia equal‑power.
+
+## Referencias consultadas
+
+- [relistennet/gapless.js](https://github.com/relistennet/gapless.js): crossfade equal‑power entre entradas, recorte si falta tiempo, pausa/seek a mitad del fundido.
+- [RyanDanielWalker/faderoom](https://github.com/RyanDanielWalker/faderoom): doble deck Web Audio con EQ biquad, filtro conmutable y crossfader equal‑power.
+- [notthetup/crossfade](https://github.com/notthetup/crossfade): crossfader Web Audio con curva equal‑power y automatización por `AudioParam`.
+- [Smacksmack206/flowmix](https://github.com/Smacksmack206/flowmix): doble deck, sync de BPM y cruces automáticos.
+- [Web Audio API: cross-fading (web.dev)](https://web.dev/articles/webaudio-intro): base de la curva `cos/sin`.
 
 ## Limitaciones reales
 

@@ -1,6 +1,6 @@
 import type { KeyMode, TrackAnalysis } from './types';
 
-export const ANALYSIS_VERSION = 2;
+export const ANALYSIS_VERSION = 3;
 export const ANALYSIS_SAMPLE_RATE = 11025;
 
 function clamp(value: number, min: number, max: number): number {
@@ -127,7 +127,7 @@ export function computeOnsetEnvelope(
     const localMean = running / Math.min(i + 1, localWindow);
     out[i] = Math.max(0, data[i] - Math.max(mean * 0.35, localMean * 0.9));
   }
-  return { data: out, fps, frameOffset: fftSize / 2 / sampleRate };
+  return { data: out, fps, frameOffset: fftSize / 2 / sampleRate + hop / sampleRate };
 }
 
 export interface TempoEstimate {

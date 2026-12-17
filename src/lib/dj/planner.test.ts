@@ -100,6 +100,8 @@ describe('planificador de transiciones', () => {
     expect(plan.startAt).toBeGreaterThan(0);
     expect(Number.isFinite(plan.duration)).toBe(true);
     expect(plan.curves.outgoingBass.every((v) => v === 0)).toBe(true);
+    expect(plan.curves.outgoingFilter.every((v) => v === 20000)).toBe(true);
+    expect(plan.curves.incomingFilter.every((v) => v === 20000)).toBe(true);
   });
 
   it('acorta el fundido si falta tiempo al final', () => {
@@ -187,6 +189,11 @@ describe('planificador de transiciones', () => {
     expect(plan.curves.incomingBass[plan.curves.incomingBass.length - 1]).toBeCloseTo(0, 5);
     expect(plan.curves.outgoingBass[0]).toBeCloseTo(0, 5);
     expect(plan.curves.outgoingBass[plan.curves.outgoingBass.length - 1]).toBeLessThan(-5);
+    // Barrido de filtro: la saliente se cierra y la entrante se abre hasta 20 kHz.
+    expect(plan.curves.outgoingFilter[0]).toBeCloseTo(20000, 0);
+    expect(plan.curves.outgoingFilter[plan.curves.outgoingFilter.length - 1]).toBeLessThan(5000);
+    expect(plan.curves.incomingFilter[0]).toBeLessThan(10000);
+    expect(plan.curves.incomingFilter[plan.curves.incomingFilter.length - 1]).toBeCloseTo(20000, 0);
   });
 
   it('la intensidad controla la profundidad de ecualización', () => {
@@ -199,6 +206,15 @@ describe('planificador de transiciones', () => {
   it('modo fijo usa la duración pedida (limitada por la pista)', () => {
     const plan = planBase({ settings: { ...settings, mode: 'auto', duration: 6 } });
     expect(Math.abs(plan.duration - 6)).toBeLessThan(0.6);
+  });
+
+  it('cuantiza la duración a compases completos con beatSync', () => {
+    const plan = planBase({ settings: { ...settings, mode: 'adaptive', duration: 10 } });
+    const bar = 0.5 * 4;
+    const bars = plan.duration / bar;
+    expect(Math.abs(bars - Math.round(bars))).toBeLessThan(0.02);
+    expect(plan.duration).toBeGreaterThan(8);
+    expect(plan.duration).toBeLessThan(13);
   });
 
   it('maneja pistas muy cortas sin valores inválidos', () => {
